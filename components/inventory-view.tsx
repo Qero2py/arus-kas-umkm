@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { ContactPicker } from "@/components/contact-picker";
 import { activateInventory, createInventoryProduct, postInventoryEvent } from "@/app/actions/inventory";
 import { PageHeading } from "@/components/page-heading";
+import { StockPurchaseBatchView } from "@/components/stock-purchase-batch-view";
 import type { Account } from "@/lib/accounting";
 import { formatRupiah } from "@/lib/format";
 import { formatQuantity, parseQuantity } from "@/lib/inventory";
@@ -13,7 +13,6 @@ import type { InventoryMovement, InventoryProduct } from "@/lib/supabase/invento
 
 const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary";
 const actionButton = "min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60";
-type EventKind = "purchase" | "sale" | "opname";
 
 function AccountSelect({ label, roles, accounts, value, onChange }: {
   label: string; roles: Account["role"][]; accounts: Account[]; value: string; onChange: (value: string) => void;
@@ -45,16 +44,10 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
 
   const stockProducts = products.filter((item) => item.kind === "stock");
   const [eventProductId, setEventProductId] = useState(stockProducts[0]?.id ?? "");
-  const [eventKind, setEventKind] = useState<EventKind>("purchase");
+  const eventKind = "opname" as const;
   const [eventDate, setEventDate] = useState(today);
   const [qty, setQty] = useState(""); const [amount, setAmount] = useState("");
-  const [payment, setPayment] = useState<"cash" | "credit">("cash");
-  const [cashAccount, setCashAccount] = useState("");
-  const [controlAccount, setControlAccount] = useState("");
   const [expenseAccount, setExpenseAccount] = useState("");
-  const [contactId, setContactId] = useState("");
-  const [documentNo, setDocumentNo] = useState("");
-  const [dueDate, setDueDate] = useState(today);
   const [eventBusy, setEventBusy] = useState(false); const [eventError, setEventError] = useState("");
   const [eventMessage, setEventMessage] = useState("");
   const eventId = useRef<string | null>(null);
@@ -95,9 +88,7 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
     event.preventDefault(); if (eventBusy) return;
     const quantity = parseQuantity(qty);
     const numericAmount = Number(amount || 0);
-    if (!selectedProduct || quantity === null || (eventKind !== "opname" && quantity <= 0)
-      || !Number.isSafeInteger(numericAmount) || numericAmount < 0
-      || (eventKind !== "opname" && numericAmount === 0)) {
+    if (!selectedProduct || quantity === null || !Number.isSafeInteger(numericAmount) || numericAmount < 0) {
       setEventError("Pilih produk dan isi kuantitas serta nominal yang valid."); return;
     }
     eventId.current ??= crypto.randomUUID();
@@ -105,10 +96,10 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
     try {
       const result = await postInventoryEvent({ id: eventId.current, kind: eventKind,
         productId: selectedProduct.id, date: eventDate, qty, amount: numericAmount,
-        payment, cashAccountCode: cashAccount, controlAccountCode: controlAccount,
-        expenseAccountCode: expenseAccount, contactId, documentNo, dueDate });
+        payment: "cash", cashAccountCode: "", controlAccountCode: "",
+        expenseAccountCode: expenseAccount, contactId: "", documentNo: "", dueDate: today });
       if (!result.ok) setEventError(result.message);
-      else { eventId.current = null; setQty(""); setAmount(""); setDocumentNo("");
+      else { eventId.current = null; setQty(""); setAmount("");
         setEventMessage("Kartu stok dan jurnal berhasil dibukukan."); router.refresh(); }
     } catch { setEventError("Hasil transaksi belum diketahui. Periksa kartu stok sebelum mengulang."); }
     finally { setEventBusy(false); }
@@ -160,14 +151,9 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
           {openingError && <p role="alert" className="text-sm text-[#812e22]">{openingError}</p>}
         </form>
       </section> : <section className="h-fit rounded-xl border border-border bg-card p-5 sm:p-6">
-        <h2 className="text-base font-semibold">Catat pergerakan stok</h2>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">Stok aktif sejak {bookDate}. Tanggal per produk harus berurutan. Pembelian dan opname dicatat di sini; penjualan pelanggan melalui <Link href="/cashier" className="font-semibold text-primary underline">Kasir</Link>.</p>
+        <h2 className="text-base font-semibold">Stok opname</h2>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">Stok aktif sejak {bookDate}. Cocokkan jumlah fisik dengan jumlah sistem; pembelian dicatat di formulir pembelian di bawah, penjualan melalui <Link href="/cashier" className="font-semibold text-primary underline">Kasir</Link>.</p>
         <form onSubmit={submitEvent} className="mt-5 space-y-4">
-          <label className="block text-sm font-medium">Jenis transaksi<select value={eventKind} onChange={(event) => {
-            setEventKind(event.target.value as EventKind); setContactId(""); eventId.current = null;
-          }} className={field}>
-            <option value="purchase">Pembelian stok</option><option value="opname">Stok opname</option>
-          </select></label>
           <label className="block text-sm font-medium">Produk stok pada halaman ini<select value={selectedProduct?.id ?? ""} onChange={(event) => {
             setEventProductId(event.target.value); eventId.current = null;
           }} required className={field}>
@@ -176,26 +162,18 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
           {selectedProduct && <p className="rounded-lg bg-secondary p-3 text-xs">Tersedia: {formatQuantity(selectedProduct.qty_milli)} {selectedProduct.unit} · nilai {formatRupiah(selectedProduct.stock_value)}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium">Tanggal<input type="date" min={bookDate} max={today} value={eventDate} onChange={(event) => setEventDate(event.target.value)} required className={field} /></label>
-            <label className="block text-sm font-medium">{eventKind === "opname" ? "Jumlah fisik" : "Jumlah transaksi"} ({selectedProduct?.unit ?? "unit"})<input value={qty} onChange={(event) => setQty(event.target.value)} inputMode="decimal" required placeholder="Contoh: 2,5 ditulis 2.5" className={field} /></label>
+            <label className="block text-sm font-medium">Jumlah fisik ({selectedProduct?.unit ?? "unit"})<input value={qty} onChange={(event) => setQty(event.target.value)} inputMode="decimal" required placeholder="Contoh: 2,5 ditulis 2.5" className={field} /></label>
           </div>
-          <label className="block text-sm font-medium">{eventKind === "opname" ? "Nilai perolehan jika stok sebelumnya nol (Rp)" : "Nominal total (Rp)"}<input type="number" min={eventKind === "opname" ? "0" : "1"} max={Number.MAX_SAFE_INTEGER} step="1" value={amount} onChange={(event) => setAmount(event.target.value)} required={eventKind !== "opname"} placeholder="0" className={field} /></label>
-          {eventKind !== "opname" ? <>
-            <label className="block text-sm font-medium">Pembayaran<select value={payment} onChange={(event) => {
-              setPayment(event.target.value as "cash" | "credit"); setContactId(""); eventId.current = null;
-            }} className={field}><option value="cash">Tunai / bank</option><option value="credit">Tempo</option></select></label>
-            {payment === "cash" ? <AccountSelect label="Akun kas / bank" roles={["cash"]} accounts={accounts} value={cashAccount} onChange={setCashAccount} /> : <>
-              <ContactPicker key={eventKind} kind={eventKind === "sale" ? "sale" : "purchase"} value={contactId} onChange={setContactId} />
-              <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium">Nomor dokumen<input value={documentNo} onChange={(event) => setDocumentNo(event.target.value.toUpperCase())} required maxLength={40} pattern="[A-Z0-9][A-Z0-9._/-]{0,39}" className={field} /></label>
-                <label className="block text-sm font-medium">Jatuh tempo<input type="date" min={eventDate} value={dueDate} onChange={(event) => setDueDate(event.target.value)} required className={field} /></label></div>
-              <AccountSelect label={eventKind === "sale" ? "Akun piutang" : "Akun utang"} roles={eventKind === "sale" ? ["receivable"] : ["payable"]} accounts={accounts} value={controlAccount} onChange={setControlAccount} />
-            </>}
-          </> : <AccountSelect label="Akun beban selisih stok" roles={["expense"]} accounts={accounts} value={expenseAccount} onChange={setExpenseAccount} />}
+          <label className="block text-sm font-medium">Nilai perolehan jika stok sebelumnya nol (Rp)<input type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0" className={field} /></label>
+          <AccountSelect label="Akun beban selisih stok" roles={["expense"]} accounts={accounts} value={expenseAccount} onChange={setExpenseAccount} />
           <button disabled={eventBusy || !selectedProduct} type="submit" className={actionButton}>{eventBusy ? "Membukukan…" : "Bukukan stok & jurnal"}</button>
           {eventMessage && <p role="status" className="text-sm text-[#356548]">{eventMessage}</p>}
           {eventError && <p role="alert" className="text-sm text-[#812e22]">{eventError}</p>}
         </form>
       </section>}
     </div>
+
+    {bookDate && <StockPurchaseBatchView bookDate={bookDate} today={today} accounts={accounts} />}
 
     <section className="mt-5 overflow-hidden rounded-xl border border-border bg-card">
       <div className="border-b border-border p-5"><h2 className="text-base font-semibold">Daftar produk</h2><p className="mt-1 text-xs text-muted-foreground">{products.length} produk pada halaman ini · harga adalah acuan, nilai persediaan berasal dari transaksi</p></div>
