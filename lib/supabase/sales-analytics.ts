@@ -22,17 +22,21 @@ export async function loadSalesAnalytics(start: string, end: string) {
   const context = await ownerContext();
   if (context.status !== "ok" || context.role !== "owner")
     return { ok: false as const, message: "Hanya pemilik yang dapat membuka analisis penjualan." };
-  const [productsResult, customersResult] = await Promise.all([
+  const [productsResult, servicesResult, customersResult] = await Promise.all([
     context.supabase.rpc("get_accounting_product_sales", { p_business_id: context.business.id, p_start: start, p_end: end }),
+    context.supabase.rpc("get_accounting_service_sales", { p_business_id: context.business.id, p_start: start, p_end: end }),
     context.supabase.rpc("get_accounting_customer_sales", { p_business_id: context.business.id, p_start: start, p_end: end }),
   ]);
-  if (productsResult.error || customersResult.error || !Array.isArray(productsResult.data) || !Array.isArray(customersResult.data))
+  if (productsResult.error || servicesResult.error || customersResult.error
+    || !Array.isArray(productsResult.data) || !Array.isArray(servicesResult.data)
+    || !Array.isArray(customersResult.data))
     return { ok: false as const, message: "Analisis penjualan belum dapat dimuat dari jurnal usaha." };
   try {
-    const products = productsResult.data.map((row: Record<string, unknown>) => ({
+    const products = [...productsResult.data, ...servicesResult.data].map((row: Record<string, unknown>) => ({
       id: String(row.product_id), sku: String(row.sku), name: String(row.product_name), unit: String(row.unit),
       quantityMilli: safeNumber(row.quantity_milli), revenue: safeNumber(row.revenue), cogs: safeNumber(row.cogs),
     }));
+    products.sort((a, b) => b.revenue - a.revenue || a.sku.localeCompare(b.sku));
     if (products.some((row) => !Number.isSafeInteger(row.revenue - row.cogs)))
       throw new Error("Laba kotor produk melebihi batas aman.");
     const customers = customersResult.data.map((row: Record<string, unknown>) => ({

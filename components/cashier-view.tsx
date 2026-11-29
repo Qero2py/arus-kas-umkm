@@ -72,7 +72,7 @@ export function CashierView({ businessName, role, accounts, products: initialPro
   }, [query, draftProduct]);
 
   useEffect(() => {
-    if (payment !== "credit" || contactId || contactQuery.trim().length < 2) return;
+    if (role !== "owner" || contactId || contactQuery.trim().length < 2) return;
     let active = true;
     const search = contactQuery.trim();
     const timer = setTimeout(async () => {
@@ -89,7 +89,7 @@ export function CashierView({ businessName, role, accounts, products: initialPro
       }
     }, 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [contactQuery, contactId, payment]);
+  }, [contactQuery, contactId, role]);
 
   function addLine() {
     const quantity = parseQuantity(draftQty);
@@ -129,6 +129,9 @@ export function CashierView({ businessName, role, accounts, products: initialPro
       setError("Bon tempo memerlukan pelanggan, nomor bon, akun piutang, dan jatuh tempo."); return;
     }
     if (payment === "cash" && !cashCode) { setError("Pilih akun kas atau bank."); return; }
+    if (payment === "cash" && role === "owner" && contactQuery.trim() && !contactId) {
+      setError("Pilih pelanggan dari hasil pencarian, atau kosongkan kolom pelanggan."); return;
+    }
     const id = requestId.current ?? crypto.randomUUID();
     requestId.current = id;
     setBusy(true); setError(""); setResult(null);
@@ -202,6 +205,13 @@ export function CashierView({ businessName, role, accounts, products: initialPro
             <label className="block text-sm font-medium">Akun piutang<select value={controlCode} onChange={(event) => { setControlCode(event.target.value); requestId.current = null; }} required className={field}>
               {!controlCode && <option value="" disabled hidden>Pilih piutang</option>}{accounts.filter((item) => item.active && item.role === "receivable").map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
             <p className="text-xs text-muted-foreground">Belum ada pelanggan? <Link href="/accounting/contacts" className="font-semibold text-primary underline">Tambah di kontak</Link>.</p></div>}
+        {payment === "cash" && role === "owner" && <div className="rounded-xl border border-border p-4"><label htmlFor="cashier-cash-customer-search" className="block text-sm font-medium">Pelanggan (opsional)</label>
+          <p className="mt-1 text-xs text-muted-foreground">Pilih kontak agar penjualan tunai masuk analisis pelanggan.</p>
+          <input id="cashier-cash-customer-search" type="search" value={contactQuery} onChange={(event) => { setContactQuery(event.target.value); setContactId(""); setContactName(""); requestId.current = null; }}
+            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} maxLength={80} placeholder="Ketik nama pelanggan" autoComplete="off" className={field} />
+          {contactId ? <div className="mt-2 flex items-center justify-between rounded-lg border border-primary/30 bg-secondary p-3 text-sm"><strong>{contactName}</strong><button type="button" onClick={() => { setContactId(""); setContactName(""); setContactQuery(""); requestId.current = null; }} className="min-h-10 font-semibold text-primary underline">Hapus</button></div>
+            : contactQuery.trim().length >= 2 && <div className="mt-2" aria-live="polite">{searchingContacts || contactResultsQuery !== contactQuery.trim() ? <p className="text-sm text-muted-foreground">Mencari pelanggan…</p> : contactSearchError ? <p role="alert" className="text-sm text-[#812e22]">{contactSearchError}</p> : contacts.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{contacts.map((item) => <li key={item.id}><button type="button" onClick={() => { setContactId(item.id); setContactName(item.name); setContactQuery(item.name); requestId.current = null; }} className="min-h-11 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name}</button></li>)}</ul> : <p className="text-sm text-muted-foreground">Pelanggan tidak ditemukan.</p>}</div>}
+        </div>}
         <button type="submit" disabled={busy || cart.length === 0} className="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Membukukan…" : "Selesaikan penjualan"}</button>
         {result && <p role="status" className="rounded-lg border border-[#a8c7ae] bg-[#edf5ee] p-3 text-sm text-[#28513a]">Penjualan sudah dibukukan. <Link href={result.href} className="font-semibold underline">{result.label}</Link>.</p>}
         {error && <p role="alert" className="rounded-lg border border-[#dba99f] bg-[#fff3f0] p-3 text-sm text-[#812e22]">{error}</p>}

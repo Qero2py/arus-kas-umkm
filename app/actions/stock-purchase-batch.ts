@@ -24,8 +24,8 @@ export async function searchPurchaseProducts(query: string) {
   if (typeof query !== "string" || query.length > 80)
     return { ok: false as const, message: "Kata pencarian terlalu panjang." };
   const context = await ownerContext();
-  if (context.status !== "ok" || context.role !== "owner")
-    return { ok: false as const, message: "Hanya pemilik yang dapat mencari barang pembelian." };
+  if (context.status !== "ok" || !["owner", "manager"].includes(context.role))
+    return { ok: false as const, message: "Akun ini tidak dapat mencari barang pembelian." };
   const { data, error } = await context.supabase.rpc("get_purchase_catalog", {
     p_business_id: context.business.id, p_query: query.trim(),
   });
@@ -65,8 +65,9 @@ export async function postStockPurchaseBatch(input: {
       || !documentNo.test(number) || !validDate(input.dueDate ?? "") || input.dueDate < input.date)
     return { ok: false as const, message: "Periksa kas atau rincian utang pemasok." };
   const context = await ownerContext();
-  if (context.status !== "ok" || context.role !== "owner")
-    return { ok: false as const, message: "Hanya pemilik yang dapat membukukan pembelian." };
+  if (context.status !== "ok" || !["owner", "manager"].includes(context.role)
+    || (context.role === "manager" && input.payment !== "cash"))
+    return { ok: false as const, message: "Pengelola hanya dapat mencatat pembelian stok yang langsung dibayar." };
   const { data, error } = await context.supabase.rpc("post_stock_purchase_batch", {
     p_business_id: context.business.id, p_purchase_id: input.id,
     p_payload: { date: input.date, payment: input.payment, items,
@@ -80,7 +81,7 @@ export async function postStockPurchaseBatch(input: {
   const result = data as { journalId?: string; documentId?: string | null } | null;
   if (!result?.journalId || !uuid.test(result.journalId))
     return { ok: false as const, message: "Hasil pembelian belum diketahui. Periksa kartu stok sebelum mengulang." };
-  for (const path of ["/accounting/inventory", "/accounting/reports", "/accounting/credit",
+  for (const path of ["/staff-stock", "/accounting/inventory", "/accounting/reports", "/accounting/credit",
     "/accounting/statements", "/accounting/cash-flow", "/cashier", "/transactions"])
     revalidatePath(path);
   return { ok: true as const, journalId: result.journalId,

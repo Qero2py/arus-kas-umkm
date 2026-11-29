@@ -16,9 +16,10 @@ const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background 
 type PurchaseLine = { product: PurchaseCatalogProduct; qty: string; unitPrice: string };
 
 export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurchases,
-  purchasePage, hasMorePurchases, productPage, selectedProductId }: {
+  purchasePage, hasMorePurchases, productPage, selectedProductId, role = "owner" }: {
   bookDate: string; today: string; accounts: Account[]; recentPurchases: RecentStockPurchase[];
   purchasePage: number; hasMorePurchases: boolean; productPage: number; selectedProductId: string;
+  role?: "owner" | "manager";
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -151,7 +152,7 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
           : <p className="text-sm text-muted-foreground">Pilih barang stok di atas untuk memulai pembelian.</p>}</div>
       <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium">Tanggal pembelian<input type="date" min={bookDate} max={today} value={date} onChange={(event) => { setDate(event.target.value); requestId.current = null; }} required className={field} /></label>
         <label className="block text-sm font-medium">Cara bayar<select value={payment} onChange={(event) => { setPayment(event.target.value as "cash" | "credit"); setContactId(""); requestId.current = null; }} className={field}>
-          <option value="cash">Lunas sekarang</option><option value="credit">Tempo · utang pemasok</option></select></label></div>
+          <option value="cash">Lunas sekarang</option>{role === "owner" && <option value="credit">Tempo · utang pemasok</option>}</select></label></div>
       <div className="rounded-xl bg-[#edf3e9] p-4"><p className="text-xs font-medium text-muted-foreground">Total pembelian</p><p className="mt-1 text-2xl font-bold tabular-nums text-primary">{formatRupiah(total)}</p></div>
       {payment === "cash" ? <label className="block text-sm font-medium">Dibayar dari kas/bank<select value={cashCode} onChange={(event) => { setCashCode(event.target.value); requestId.current = null; }} required className={field}>
         {!cashCode && <option value="" disabled hidden>Pilih kas/bank</option>}{accounts.filter((item) => item.active && item.role === "cash").map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
@@ -164,7 +165,7 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
       {message && <p role="status" className="rounded-lg border border-[#a8c7ae] bg-[#edf5ee] p-3 text-sm text-[#28513a]">{message}</p>}
       {error && <p role="alert" className="rounded-lg border border-[#dba99f] bg-[#fff3f0] p-3 text-sm text-[#812e22]">{error}</p>}
     </form>
-    <div className="mt-7 border-t border-border pt-5"><h3 className="text-sm font-semibold">Riwayat pembelian stok</h3>
+    {role === "owner" && <div className="mt-7 border-t border-border pt-5"><h3 className="text-sm font-semibold">Riwayat pembelian stok</h3>
       {recentPurchases.length ? <ul className="mt-2 divide-y divide-border">{recentPurchases.map((purchase) =>
         <li key={purchase.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
           <div><strong>{purchase.purchase_date} · {purchase.payment === "cash" ? "Lunas" : "Tempo"}</strong>
@@ -176,6 +177,6 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
         {purchasePage > 1 ? <Link href={`/accounting/inventory?page=${productPage}&product=${selectedProductId}&purchases=${purchasePage - 1}`} className="underline">Sebelumnya</Link> : <span />}
         {hasMorePurchases && <Link href={`/accounting/inventory?page=${productPage}&product=${selectedProductId}&purchases=${purchasePage + 1}`} className="underline">Berikutnya</Link>}
       </nav>}
-    </div>
+    </div>}
   </section>;
 }

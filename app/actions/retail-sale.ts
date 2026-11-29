@@ -42,15 +42,17 @@ export async function postRetailSale(input: {
   }
   const number = typeof input.documentNo === "string" ? input.documentNo.trim().toUpperCase() : "";
   if (input.payment === "cash" ? !code.test(input.cashAccountCode ?? "")
+      || Boolean(input.contactId && !uuid.test(input.contactId))
     : !uuid.test(input.contactId ?? "") || !code.test(input.controlAccountCode ?? "")
       || !documentNo.test(number) || !validDate(input.dueDate ?? "") || input.dueDate < input.date)
     return { ok: false as const, message: "Periksa kas atau rincian bon tempo." };
   const context = await ownerContext();
   if (context.status !== "ok" || (context.role !== "owner" && context.role !== "manager")
-    || (context.role !== "owner" && input.payment === "credit"))
+    || (context.role !== "owner" && (input.payment === "credit" || Boolean(input.contactId))))
     return { ok: false as const, message: "Akun ini tidak dapat membukukan penjualan tersebut." };
-  const { data, error } = await context.supabase.rpc("post_retail_sale", {
+  const { data, error } = await context.supabase.rpc("post_retail_sale_attributed", {
     p_business_id: context.business.id, p_sale_id: input.id,
+    p_customer_id: input.payment === "cash" && input.contactId ? input.contactId : null,
     p_payload: { date: input.date, payment: input.payment, items,
       cashAccountCode: input.cashAccountCode, controlAccountCode: input.controlAccountCode,
       contactId: input.contactId, documentNo: number, dueDate: input.dueDate },

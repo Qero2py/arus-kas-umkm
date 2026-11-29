@@ -13,7 +13,8 @@ import { signOut } from "@/app/actions/workspace";
 import { useDemoSettings } from "@/components/demo-settings-provider";
 import { useDemoLedger } from "@/components/demo-ledger-provider";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly?: boolean; liveOnly?: boolean; previewOnly?: boolean };
+type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly?: boolean;
+  managerOnly?: boolean; liveOnly?: boolean; previewOnly?: boolean };
 type NavSection = { title: string; items: NavItem[] };
 
 const sections: NavSection[] = [
@@ -23,6 +24,7 @@ const sections: NavSection[] = [
   ] },
   { title: "Kegiatan usaha", items: [
     { href: "/cashier", label: "Kasir", icon: ShoppingCart, liveOnly: true },
+    { href: "/staff-stock", label: "Input stok", icon: Boxes, liveOnly: true, managerOnly: true },
     { href: "/transactions", label: "Kas & bank", icon: ArrowLeftRight },
     { href: "/accounting/credit", label: "Tagihan tempo", icon: CircleDollarSign, liveOnly: true, ownerOnly: true },
     { href: "/accounting/inventory", label: "Produk & stok", icon: Boxes, liveOnly: true, ownerOnly: true },
@@ -68,6 +70,7 @@ function SidebarContent({ pathname, live, role, businessName, ownerEmail, onNavi
           if (item.liveOnly && !live) return false;
           if (item.previewOnly && live && role !== "manager") return false;
           if (item.ownerOnly && live && role !== "owner") return false;
+          if (item.managerOnly && (!live || role !== "manager")) return false;
           return true;
         });
         if (!items.length) return null;

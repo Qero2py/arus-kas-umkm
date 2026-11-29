@@ -104,6 +104,19 @@ export async function runFixedAssetDepreciation(month: string) {
   return { ok: true as const, posted: Number(data) };
 }
 
+export async function setAutomaticDepreciation(enabled: boolean) {
+  if (typeof enabled !== "boolean")
+    return { ok: false as const, message: "Pilihan otomatisasi tidak valid." };
+  const user = await owner();
+  if (!user.ok) return user;
+  const { error } = await user.context.supabase.rpc("set_fixed_asset_automatic_depreciation", {
+    p_business_id: user.context.business.id, p_enabled: enabled,
+  });
+  if (error) return { ok: false as const, message: "Pengaturan penyusutan otomatis belum tersimpan." };
+  refresh();
+  return { ok: true as const };
+}
+
 export async function correctCashFixedAsset(input: {
   correctionId: string; assetId: string; correctionDate: string; reason: string;
   name: string; cost: number; readyOn: string; lifeMonths: number; cashAccountCode: string;

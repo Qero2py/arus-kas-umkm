@@ -14,7 +14,7 @@ function validDate(value: string) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 function refresh() {
-  for (const path of ["/accounting/inventory", "/accounting/reports", "/accounting/credit", "/cashier", "/transactions"])
+  for (const path of ["/staff-stock", "/accounting/inventory", "/accounting/reports", "/accounting/credit", "/cashier", "/transactions"])
     revalidatePath(path);
 }
 async function owner(allowManager = false) {
@@ -100,7 +100,7 @@ export async function postInventoryEvent(input: {
     || (input.kind === "opname" && !code.test(input?.expenseAccountCode ?? ""))
     || invalidPayment)
     return { ok: false as const, message: "Periksa produk, tanggal, kuantitas, nominal, pembayaran, dan akun." };
-  const user = await owner(input.kind === "sale" && input.payment === "cash");
+  const user = await owner(input.kind === "opname" || (input.kind === "sale" && input.payment === "cash"));
   if (!user.ok) return user;
   const { error } = await user.context.supabase.rpc("post_inventory_event", {
     p_business_id: user.context.business.id, p_event_id: input.id,

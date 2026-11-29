@@ -23,6 +23,7 @@ async function Content({ searchParams }: { searchParams: Filters }) {
   const result = await loadInventory(page, typeof filters.product === "string" ? filters.product : "", purchasePage);
   if (!result.ok) return <p role="alert" className="rounded-xl border border-border bg-card p-6 text-sm">{result.message}</p>;
   return <>
+    <div className="mb-4 text-sm font-semibold text-primary"><Link href="/accounting/inventory/report" className="underline">Lihat dan unduh valuasi persediaan</Link></div>
     <InventoryView {...result} today={todayInJakarta()} />
     <InventoryCorrectionView key={`${result.selectedId}:${result.movements[0]?.id ?? ""}`}
       product={result.products.find((item) => item.id === result.selectedId)}

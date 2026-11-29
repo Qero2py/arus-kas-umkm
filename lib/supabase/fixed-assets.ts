@@ -22,11 +22,12 @@ export async function loadFixedAssets(page: number) {
       .select("id,asset_code,name,category,acquired_on,ready_on,cost,initial_accumulated,accumulated,life_months,source_kind")
       .eq("business_id", context.business.id).order("asset_code").range((page - 1) * 50, page * 50),
     context.supabase.from("accounting_fixed_asset_books")
-      .select("started_month,last_depreciated_month").eq("business_id", context.business.id).maybeSingle(),
+      .select("started_month,last_depreciated_month,auto_depreciation_enabled,auto_depreciation_checked_at,auto_depreciation_error")
+      .eq("business_id", context.business.id).maybeSingle(),
     context.supabase.from("accounting_accounts")
       .select("code,name,class,role,normal,active").eq("business_id", context.business.id).order("code"),
     context.supabase.from("accounting_fixed_asset_depreciations")
-      .select("id,period_month,amount,posted_on,asset_id")
+      .select("id,period_month,amount,posted_on,asset_id,automated")
       .eq("business_id", context.business.id).order("created_at", { ascending: false }).limit(50),
   ]);
   if (assetsResult.error || bookResult.error || accountsResult.error || depreciationResult.error)
@@ -34,10 +35,13 @@ export async function loadFixedAssets(page: number) {
   const rows = (assetsResult.data ?? []) as FixedAsset[];
   return { ok: true as const, businessName: context.business.name,
     assets: rows.slice(0, 50), hasMore: rows.length > 50, page,
-    book: bookResult.data as { started_month: string; last_depreciated_month: string | null } | null,
+    book: bookResult.data as { started_month: string; last_depreciated_month: string | null;
+      auto_depreciation_enabled: boolean; auto_depreciation_checked_at: string | null;
+      auto_depreciation_error: string | null } | null,
     accounts: (accountsResult.data ?? []) as Account[],
     depreciations: (depreciationResult.data ?? []) as {
       id: string; period_month: string; amount: number; posted_on: string; asset_id: string;
+      automated: boolean;
     }[],
   };
 }

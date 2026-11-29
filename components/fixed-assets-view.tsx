@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { ContactPicker } from "@/components/contact-picker";
-import { activateFixedAssets, registerFixedAsset, runFixedAssetDepreciation } from "@/app/actions/fixed-assets";
+import { activateFixedAssets, registerFixedAsset, runFixedAssetDepreciation, setAutomaticDepreciation } from "@/app/actions/fixed-assets";
 import { PageHeading } from "@/components/page-heading";
 import type { Account } from "@/lib/accounting";
 import { formatRupiah } from "@/lib/format";
@@ -31,9 +31,12 @@ function AccountSelect({ label, role, accounts, value, onChange }: {
 
 export function FixedAssetsView({ businessName, assets, book, accounts, depreciations, today }: {
   businessName: string; assets: FixedAsset[];
-  book: { started_month: string; last_depreciated_month: string | null } | null;
+  book: { started_month: string; last_depreciated_month: string | null;
+    auto_depreciation_enabled: boolean; auto_depreciation_checked_at: string | null;
+    auto_depreciation_error: string | null } | null;
   accounts: Account[]; depreciations: {
     id: string; period_month: string; amount: number; posted_on: string; asset_id: string;
+    automated: boolean;
   }[]; today: string;
 }) {
   const router = useRouter();
@@ -60,6 +63,7 @@ export function FixedAssetsView({ businessName, assets, book, accounts, deprecia
   const [month, setMonth] = useState(book?.started_month.slice(0, 7) ?? today.slice(0, 7));
   const [saving, setSaving] = useState(false); const [activating, setActivating] = useState(false);
   const [running, setRunning] = useState(false);
+  const [savingAutomatic, setSavingAutomatic] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const [bookError, setBookError] = useState(""); const [bookMessage, setBookMessage] = useState("");
   const id = useRef<string | null>(null);
@@ -111,6 +115,19 @@ export function FixedAssetsView({ businessName, assets, book, accounts, deprecia
         : "Tidak ada penyusutan baru pada bulan ini."); router.refresh(); }
     } catch { setBookError("Penyusutan belum dibukukan. Periksa koneksi lalu coba lagi."); }
     finally { setRunning(false); }
+  }
+
+  async function toggleAutomatic() {
+    if (!book || savingAutomatic) return;
+    setSavingAutomatic(true); setBookError(""); setBookMessage("");
+    try {
+      const result = await setAutomaticDepreciation(!book.auto_depreciation_enabled);
+      if (!result.ok) setBookError(result.message);
+      else { setBookMessage(book.auto_depreciation_enabled
+        ? "Penyusutan otomatis dimatikan." : "Penyusutan otomatis diaktifkan untuk bulan yang telah selesai.");
+        router.refresh(); }
+    } catch { setBookError("Pengaturan otomatisasi belum tersimpan. Coba lagi."); }
+    finally { setSavingAutomatic(false); }
   }
 
   return <>
@@ -167,8 +184,17 @@ export function FixedAssetsView({ businessName, assets, book, accounts, deprecia
           {bookMessage && <p role="status" className="mt-3 text-sm text-[#356548]">{bookMessage}</p>}
           {bookError && <p role="alert" className="mt-3 text-sm text-[#812e22]">{bookError}</p>}
           <p className="mt-4 text-xs leading-5 text-muted-foreground">Bulan berjalan dapat dibukukan sebelum akhir bulan. Jika ada aset baru yang siap digunakan pada bulan yang sama, jalankan bulan itu lagi; aset yang sudah dibukukan tidak dihitung ulang.</p>
+          <div className="mt-5 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold">Jadwal otomatis</h3>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">Jika diaktifkan, sistem memproses bulan yang sudah selesai setiap pagi pukul 07.10 WIB. Bulan berjalan tetap dapat dibukukan manual. Proses berjalan berurutan dan tidak menggandakan jurnal.</p>
+            <p className="mt-2 text-xs font-semibold">Status: {book.auto_depreciation_enabled ? "Aktif" : "Tidak aktif"}</p>
+            {book.auto_depreciation_checked_at && <p className="mt-1 text-xs text-muted-foreground">Terakhir diperiksa: {new Date(book.auto_depreciation_checked_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB</p>}
+            {book.auto_depreciation_error && <p role="alert" className="mt-2 text-xs text-[#812e22]">Proses terakhir gagal: {book.auto_depreciation_error}. Periksa akun dan periode, lalu jalankan manual bila perlu.</p>}
+            <button type="button" onClick={() => void toggleAutomatic()} disabled={savingAutomatic}
+              className="mt-3 min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-primary disabled:opacity-60">{savingAutomatic ? "Menyimpan…" : book.auto_depreciation_enabled ? "Matikan otomatis" : "Aktifkan otomatis"}</button>
+          </div>
         </section>}
-        <section className="rounded-xl border border-border bg-card p-5"><h2 className="text-sm font-semibold">Kebijakan perhitungan</h2><p className="mt-2 text-xs leading-5 text-muted-foreground">Metode garis lurus, tanpa nilai residu. Umur manfaat dicatat per aset dalam bulan. Untuk aset pembuka, sisa nilai dialokasikan selama sisa umur manfaat. Tanah tidak disusutkan. Pembukuan bulan dipicu pemilik dari halaman ini.</p></section>
+        <section className="rounded-xl border border-border bg-card p-5"><h2 className="text-sm font-semibold">Kebijakan perhitungan</h2><p className="mt-2 text-xs leading-5 text-muted-foreground">Metode garis lurus, tanpa nilai residu. Umur manfaat dicatat per aset dalam bulan. Untuk aset pembuka, sisa nilai dialokasikan selama sisa umur manfaat. Tanah tidak disusutkan. Bulan berjalan dibukukan manual; bulan selesai dapat dijadwalkan otomatis setelah pemilik mengaktifkannya.</p></section>
       </aside>
     </div>
 
@@ -179,7 +205,7 @@ export function FixedAssetsView({ businessName, assets, book, accounts, deprecia
       </table></div> : <p className="p-5 text-sm text-muted-foreground">Belum ada aset. Rinci aset pembuka atau beli aset baru setelah register aktif.</p>}
     </section>
     <section className="mt-5 overflow-hidden rounded-xl border border-border bg-card"><div className="border-b border-border p-5"><h2 className="text-base font-semibold">Riwayat penyusutan</h2><p className="mt-1 text-xs text-muted-foreground">50 jurnal terakhir</p></div>
-      {depreciations.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead className="bg-secondary/70 text-left text-xs text-muted-foreground"><tr><th className="px-5 py-3">Bulan</th><th className="px-5 py-3">Aset</th><th className="px-5 py-3">Tanggal jurnal</th><th className="px-5 py-3 text-right">Beban</th></tr></thead><tbody className="divide-y divide-border/70">{depreciations.map((entry) => <tr key={entry.id}><td className="px-5 py-3">{entry.period_month.slice(0, 7)}</td><td className="px-5 py-3">{assets.find((asset) => asset.id === entry.asset_id)?.name ?? entry.asset_id.slice(0, 8)}</td><td className="px-5 py-3">{entry.posted_on}</td><td className="px-5 py-3 text-right tabular-nums">{formatRupiah(entry.amount)}</td></tr>)}</tbody></table></div> : <p className="p-5 text-sm text-muted-foreground">Belum ada jurnal penyusutan.</p>}
+      {depreciations.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead className="bg-secondary/70 text-left text-xs text-muted-foreground"><tr><th className="px-5 py-3">Bulan</th><th className="px-5 py-3">Aset</th><th className="px-5 py-3">Tanggal jurnal</th><th className="px-5 py-3">Sumber</th><th className="px-5 py-3 text-right">Beban</th></tr></thead><tbody className="divide-y divide-border/70">{depreciations.map((entry) => <tr key={entry.id}><td className="px-5 py-3">{entry.period_month.slice(0, 7)}</td><td className="px-5 py-3">{assets.find((asset) => asset.id === entry.asset_id)?.name ?? entry.asset_id.slice(0, 8)}</td><td className="px-5 py-3">{entry.posted_on}</td><td className="px-5 py-3">{entry.automated ? "Otomatis" : "Manual"}</td><td className="px-5 py-3 text-right tabular-nums">{formatRupiah(entry.amount)}</td></tr>)}</tbody></table></div> : <p className="p-5 text-sm text-muted-foreground">Belum ada jurnal penyusutan.</p>}
     </section>
     <p className="mt-5 text-xs leading-5 text-muted-foreground">Register ini belum menangani pelepasan atau penjualan aset dan penggantian komponen. Koreksi aset tunai tersedia sebelum penyusutan pertama; setelah itu perubahan umur manfaat memerlukan penyesuaian tersendiri.</p>
   </>;
