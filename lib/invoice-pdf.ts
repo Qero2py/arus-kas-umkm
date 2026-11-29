@@ -35,10 +35,11 @@ export async function createInvoicePdf(invoice: Invoice, paper: 58 | 80) {
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const width = paper === 58 ? 164.4 : 226.8;
-  const page = pdf.addPage([width, 580]);
+  const height = 580 + (invoice.items?.length ?? 0) * 100;
+  const page = pdf.addPage([width, height]);
   const margin = 10;
   const maxWidth = width - margin * 2;
-  let y = 558;
+  let y = height - 22;
   const ink = rgb(0.12, 0.18, 0.16);
   const divider = () => { page.drawLine({ start: { x: margin, y }, end: { x: width - margin, y }, thickness: 0.6, color: ink }); y -= 13; };
   const draw = (value: string, font = regular, size = 8, gap = 12) => {
@@ -60,7 +61,12 @@ export async function createInvoicePdf(invoice: Invoice, paper: 58 | 80) {
   if (invoice.phone) draw(`Kontak: ${invoice.phone}`);
   y -= 3;
   divider();
-  draw(invoice.description);
+  if (invoice.items) {
+    for (const item of invoice.items) {
+      draw(item.name, bold);
+      draw(`${item.qtyMilli / 1000} ${item.unit} x ${money(item.unitPrice)} = ${money(item.amount)}`);
+    }
+  } else draw(invoice.description);
   y -= 3;
   divider();
   draw(`Total: ${money(invoice.amount)}`, bold);

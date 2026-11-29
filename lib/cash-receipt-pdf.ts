@@ -12,10 +12,11 @@ export async function createCashReceiptPdf(receipt: CashReceipt, paper: 58 | 80)
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const width = paper === 58 ? 164.4 : 226.8;
-  const page = pdf.addPage([width, 380]);
+  const height = 380 + (receipt.items?.length ?? 0) * 100;
+  const page = pdf.addPage([width, height]);
   const margin = 10;
   const ink = rgb(0.12, 0.18, 0.16);
-  let y = 355;
+  let y = height - 25;
   function draw(value: string, emphasis = false, size = 8) {
     const font = emphasis ? bold : regular;
     const max = width - margin * 2;
@@ -37,7 +38,13 @@ export async function createCashReceiptPdf(receipt: CashReceipt, paper: 58 | 80)
   draw(`Tanggal: ${receipt.date}`);
   draw(`Diterima di: ${receipt.cashName}`);
   rule();
-  draw(receipt.description);
+  if (receipt.items) {
+    for (const item of receipt.items) {
+      draw(item.name, true);
+      draw(`${item.qtyMilli / 1000} ${item.unit} x Rp ${item.unitPrice.toLocaleString("id-ID")}`);
+      draw(`= Rp ${item.amount.toLocaleString("id-ID")}`);
+    }
+  } else draw(receipt.description);
   rule();
   draw(`TOTAL: Rp ${receipt.amount.toLocaleString("id-ID")}`, true, 10);
   if (receipt.corrected) { rule(); draw("DIKOREKSI - jangan gunakan sebagai bukti transaksi aktif", true); }

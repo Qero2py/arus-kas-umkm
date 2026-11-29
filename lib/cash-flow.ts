@@ -7,6 +7,7 @@ export const CASH_FLOW_LABELS: Record<string, string> = {
   owner_draw: "Prive pemilik", customer_receipt: "Penerimaan piutang", supplier_payment: "Pembayaran utang",
   credit_payment_correction: "Koreksi pembayaran", asset_purchase: "Pembelian aset",
   asset_correction: "Koreksi aset", stock_purchase: "Pembelian stok", stock_sale: "Penjualan stok",
+  retail_sale: "Penjualan kasir",
   correction_reversal: "Pembalik koreksi",
 };
 

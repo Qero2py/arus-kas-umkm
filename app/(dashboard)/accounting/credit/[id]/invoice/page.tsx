@@ -5,6 +5,7 @@ import { PageHeading } from "@/components/page-heading";
 import { ThermalPrintStyle } from "@/components/thermal-print-style";
 import { formatDemoDate } from "@/lib/demo-calculations";
 import { formatRupiah } from "@/lib/format";
+import { formatQuantity } from "@/lib/inventory";
 import { loadInvoice } from "@/lib/supabase/invoice";
 
 export default async function InvoicePage({ params, searchParams }: {
@@ -31,7 +32,10 @@ export default async function InvoicePage({ params, searchParams }: {
       <div className="my-4 border-t border-dashed border-black/50" />
       <p className="text-xs font-semibold">{item.customerName}</p>{item.address && <p className="mt-1 break-words text-xs">{item.address}</p>}{item.phone && <p className="mt-1 text-xs">{item.phone}</p>}
       <div className="my-4 border-t border-dashed border-black/50" />
-      <p className="break-words text-xs">{item.description}</p>
+      {item.items ? <ul className="space-y-2">{item.items.map((line) =>
+        <li key={line.sku} className="text-xs"><span className="block break-words font-medium">{line.name}</span>
+          <span className="flex justify-between gap-2"><span>{formatQuantity(line.qtyMilli)} {line.unit} × {formatRupiah(line.unitPrice)}</span><strong className="tabular-nums">{formatRupiah(line.amount)}</strong></span></li>)}</ul>
+        : <p className="break-words text-xs">{item.description}</p>}
       <div className="my-4 border-t border-dashed border-black/50" />
       <dl className="space-y-2 text-xs"><div className="flex justify-between gap-2 font-bold"><dt>Total tagihan</dt><dd className="tabular-nums">{formatRupiah(item.amount)}</dd></div><div className="flex justify-between gap-2"><dt>Sudah dibayar</dt><dd className="tabular-nums">{formatRupiah(item.paid)}</dd></div><div className="flex justify-between gap-2 font-bold"><dt>Sisa tagihan</dt><dd className="tabular-nums">{formatRupiah(item.outstanding)}</dd></div></dl>
       <div className="my-4 border-t border-dashed border-black/50" /><p className="text-center text-[10px]">Dibuat dari dokumen yang dibukukan di Arus.</p>

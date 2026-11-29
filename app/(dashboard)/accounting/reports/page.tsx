@@ -14,7 +14,7 @@ const sourceNames: Record<string, string> = {
   capital_contribution: "Setoran modal", owner_draw: "Prive", cash_transfer: "Transfer kas/bank",
   credit_sale: "Penjualan tempo", credit_purchase: "Pembelian tempo",
   customer_receipt: "Penerimaan piutang", supplier_payment: "Pembayaran utang",
-  stock_purchase: "Pembelian stok", stock_sale: "Penjualan stok",
+  stock_purchase: "Pembelian stok", stock_sale: "Penjualan stok", retail_sale: "Penjualan kasir",
   stock_cogs: "HPP penjualan tempo", stock_opname: "Selisih stok opname",
   asset_purchase: "Pembelian aset tetap", asset_depreciation: "Penyusutan aset tetap",
   correction_reversal: "Pembalik koreksi",
