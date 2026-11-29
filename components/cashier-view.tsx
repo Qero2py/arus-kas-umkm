@@ -7,17 +7,20 @@ import { searchAccountingContacts } from "@/app/actions/accounting-credit";
 import { searchCashierProducts } from "@/app/actions/cashier";
 import { postRetailSale } from "@/app/actions/retail-sale";
 import { PageHeading } from "@/components/page-heading";
+import { TradeDocumentVoid } from "@/components/trade-document-void";
 import { calculateSaleTotal } from "@/lib/cashier";
 import { formatRupiah } from "@/lib/format";
 import { formatQuantity, parseQuantity } from "@/lib/inventory";
-import type { CashierAccount, CashierProduct } from "@/lib/supabase/cashier";
+import type { CashierAccount, CashierProduct, RecentRetailSale } from "@/lib/supabase/cashier";
 
 const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary";
 type CartLine = { product: CashierProduct; qty: string; unitPrice: string };
 
-export function CashierView({ businessName, role, accounts, products: initialProducts, bookDate, today }: {
+export function CashierView({ businessName, role, accounts, products: initialProducts, bookDate,
+  recentSales, salesPage, hasMoreSales, today }: {
   businessName: string; role: "owner" | "manager"; accounts: CashierAccount[];
-  products: CashierProduct[]; bookDate: string | null; today: string;
+  products: CashierProduct[]; bookDate: string | null; recentSales: RecentRetailSale[];
+  salesPage: number; hasMoreSales: boolean; today: string;
 }) {
   const router = useRouter();
   const [products, setProducts] = useState(initialProducts);
@@ -204,7 +207,20 @@ export function CashierView({ businessName, role, accounts, products: initialPro
         {error && <p role="alert" className="rounded-lg border border-[#dba99f] bg-[#fff3f0] p-3 text-sm text-[#812e22]">{error}</p>}
       </form>
       <aside className="h-fit space-y-4"><section className="rounded-xl border border-border bg-card p-5"><h2 className="text-sm font-semibold">Satu alur untuk pelanggan</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Setiap barang stok memakai jumlah dan nilai dari kartu stok. Jasa tidak mengubah stok. {role === "owner" ? "Pilih tempo bila pelanggan dan tanggal jatuh tempo sudah diketahui." : "Pengelola hanya dapat menyelesaikan penjualan yang langsung dibayar."}</p></section>
-        <section className="rounded-xl border border-border bg-card p-5"><h2 className="text-sm font-semibold">Setelah penjualan</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Lihat penerimaan di <Link href="/transactions" className="font-semibold text-primary underline">Kas & bank</Link>{role === "owner" && <>, tagihan di <Link href="/accounting/credit" className="font-semibold text-primary underline">Tagihan tempo</Link>, dan mutasi barang di <Link href="/accounting/inventory" className="font-semibold text-primary underline">Produk & stok</Link></>}.</p></section></aside>
+        <section className="rounded-xl border border-border bg-card p-5"><h2 className="text-sm font-semibold">Setelah penjualan</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Lihat penerimaan di <Link href="/transactions" className="font-semibold text-primary underline">Kas & bank</Link>{role === "owner" && <>, tagihan di <Link href="/accounting/credit" className="font-semibold text-primary underline">Tagihan tempo</Link>, dan mutasi barang di <Link href="/accounting/inventory" className="font-semibold text-primary underline">Produk & stok</Link></>}.</p></section>
+        {role === "owner" && <section className="rounded-xl border border-border bg-card p-5"><h2 className="text-sm font-semibold">Riwayat penjualan kasir</h2>
+          {recentSales.length ? <ul className="mt-3 divide-y divide-border">{recentSales.map((sale) => <li key={sale.id} className="space-y-2 py-3 text-xs">
+            <div className="flex justify-between gap-2"><span>{sale.sale_date} · {sale.payment === "cash" ? "Lunas" : "Tempo"}</span><strong className="tabular-nums">{formatRupiah(Number(sale.amount))}</strong></div>
+            <Link href={sale.payment === "cash" ? `/accounting/entries/${sale.journal_id}/receipt` : `/accounting/credit/${sale.credit_document_id}/invoice`}
+              className="inline-block font-semibold text-primary underline">Lihat {sale.payment === "cash" ? "struk" : "bon"}</Link>
+            <TradeDocumentVoid documentId={sale.id} kind="sale" payment={sale.payment} sourceDate={sale.sale_date}
+              today={today} voided={Boolean(sale.voided_at)} />
+          </li>)}</ul> : <p className="mt-2 text-xs text-muted-foreground">Belum ada penjualan kasir pada halaman ini.</p>}
+          {(salesPage > 1 || hasMoreSales) && <nav aria-label="Halaman riwayat penjualan" className="mt-3 flex justify-between gap-3 text-xs font-semibold text-primary">
+            {salesPage > 1 ? <Link href={`/cashier?salesPage=${salesPage - 1}`} className="underline">Sebelumnya</Link> : <span />}
+            {hasMoreSales && <Link href={`/cashier?salesPage=${salesPage + 1}`} className="underline">Berikutnya</Link>}
+          </nav>}
+        </section>}</aside>
     </div>
   </>;
 }

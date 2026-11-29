@@ -9,9 +9,9 @@ import type { InventoryMovement, InventoryProduct } from "@/lib/supabase/invento
 
 const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm";
 
-export function InventoryCorrectionView({ product, latest, accounts, today }: {
+export function InventoryCorrectionView({ product, latest, latestIsTrade, accounts, today }: {
   product: InventoryProduct | undefined; latest: InventoryMovement | undefined;
-  accounts: Account[]; today: string;
+  latestIsTrade: boolean; accounts: Account[]; today: string;
 }) {
   const router = useRouter();
   const correctionId = useRef<string | null>(null);
@@ -27,7 +27,8 @@ export function InventoryCorrectionView({ product, latest, accounts, today }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const canCorrect = product?.kind === "stock" && latest &&
-    ["purchase", "sale", "opname"].includes(latest.event_kind) && !latest.credit_document_id;
+    ["purchase", "sale", "opname"].includes(latest.event_kind)
+    && !latest.credit_document_id && !latestIsTrade;
   const kind = latest?.event_kind;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -62,7 +63,7 @@ export function InventoryCorrectionView({ product, latest, accounts, today }: {
 
   return <section className="mt-5 rounded-xl border border-border bg-card p-5 sm:p-6">
     <h2 className="text-lg font-semibold">Koreksi stok terakhir</h2>
-    <p className="mt-1 text-sm leading-6 text-muted-foreground">Koreksi hanya tersedia untuk mutasi tunai atau opname yang paling baru pada produk terpilih, sebelum ada mutasi berikutnya dan selama bulannya belum ditutup. Transaksi tempo memerlukan koreksi dokumen dan HPP bersama.</p>
+    <p className="mt-1 text-sm leading-6 text-muted-foreground">Koreksi ini hanya untuk mutasi tunggal tunai atau opname yang paling baru pada produk terpilih dan bulan terbuka. Dokumen beberapa barang dibatalkan dari riwayat Kasir atau Pembelian stok agar seluruh stok dan jurnal dibalik bersama.</p>
     {!canCorrect ? <p className="mt-4 text-sm text-muted-foreground">Pilih produk dengan mutasi tunai atau opname terakhir yang dapat dikoreksi.</p> : <form onSubmit={submit} className="mt-4 space-y-4">
       <p className="rounded-lg bg-secondary p-3 text-sm">{product.name} · {kind === "purchase" ? "Pembelian" : kind === "sale" ? "Penjualan" : "Opname"} · {latest.event_date}</p>
       <div className="grid gap-4 sm:grid-cols-3">

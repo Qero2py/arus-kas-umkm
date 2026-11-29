@@ -10,8 +10,9 @@ function whatsappNumber(value: string) {
   return "";
 }
 
-export function PrintableDocumentActions({ pdfUrl, phone = "", documentNo, businessName, kind }: {
-  pdfUrl: string; phone?: string; documentNo: string; businessName: string; kind: "invoice" | "struk";
+export function PrintableDocumentActions({ pdfUrl, phone = "", documentNo, businessName, kind, voided = false }: {
+  pdfUrl: string; phone?: string; documentNo: string; businessName: string;
+  kind: "invoice" | "struk"; voided?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -45,9 +46,9 @@ export function PrintableDocumentActions({ pdfUrl, phone = "", documentNo, busin
   return <div className="invoice-control mb-6 flex flex-wrap items-center gap-3 text-sm">
     <button type="button" onClick={() => window.print()} className="min-h-11 rounded-lg bg-primary px-4 font-semibold text-primary-foreground">Cetak {kind}</button>
     <a href={pdfUrl} className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 font-semibold text-primary">Unduh PDF</a>
-    <button type="button" disabled={busy} onClick={() => void share()} className="min-h-11 rounded-lg border border-border bg-card px-4 font-semibold text-primary disabled:opacity-60">{busy ? "Menyiapkan PDF…" : "Bagikan PDF"}</button>
-    {waUrl && <a href={waUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 font-semibold text-primary">Buka WhatsApp</a>}
-    <p className="w-full text-xs text-muted-foreground">{kind === "invoice" ? "Pengiriman dilakukan oleh Anda dari menu berbagi atau percakapan WhatsApp. Membuka percakapan saja tidak mengirim PDF." : "Gunakan menu berbagi perangkat untuk mengirim PDF struk. Penerima dipilih oleh Anda."}</p>
+    {!voided && <button type="button" disabled={busy} onClick={() => void share()} className="min-h-11 rounded-lg border border-border bg-card px-4 font-semibold text-primary disabled:opacity-60">{busy ? "Menyiapkan PDF…" : "Bagikan PDF"}</button>}
+    {!voided && waUrl && <a href={waUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 font-semibold text-primary">Buka WhatsApp</a>}
+    <p className="w-full text-xs text-muted-foreground">{voided ? "Dokumen dibatalkan. Cetak atau unduh hanya untuk arsip pembatalan." : kind === "invoice" ? "Pengiriman dilakukan oleh Anda dari menu berbagi atau percakapan WhatsApp. Membuka percakapan saja tidak mengirim PDF." : "Gunakan menu berbagi perangkat untuk mengirim PDF struk. Penerima dipilih oleh Anda."}</p>
     {notice && <p role="status" className="w-full text-xs font-medium text-primary">{notice}</p>}
   </div>;
 }

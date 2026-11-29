@@ -10,6 +10,7 @@ import type { Account } from "@/lib/accounting";
 import { formatRupiah } from "@/lib/format";
 import { formatQuantity, parseQuantity } from "@/lib/inventory";
 import type { InventoryMovement, InventoryProduct } from "@/lib/supabase/inventory";
+import type { RecentStockPurchase } from "@/lib/supabase/inventory";
 
 const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary";
 const actionButton = "min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60";
@@ -25,9 +26,10 @@ function AccountSelect({ label, roles, accounts, value, onChange }: {
 }
 
 export function InventoryView({ businessName, products, openings, bookDate, accounts, movements,
-  selectedId, today, page }: {
+  selectedId, recentPurchases, purchasePage, hasMorePurchases, today, page }: {
   businessName: string; products: InventoryProduct[]; openings: InventoryProduct[]; bookDate: string | null;
   accounts: Account[]; movements: InventoryMovement[]; selectedId: string; today: string; page: number;
+  recentPurchases: RecentStockPurchase[]; purchasePage: number; hasMorePurchases: boolean;
 }) {
   const router = useRouter();
   const [productKind, setProductKind] = useState<"stock" | "service">("stock");
@@ -173,7 +175,9 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
       </section>}
     </div>
 
-    {bookDate && <StockPurchaseBatchView bookDate={bookDate} today={today} accounts={accounts} />}
+    {bookDate && <StockPurchaseBatchView bookDate={bookDate} today={today} accounts={accounts}
+      recentPurchases={recentPurchases} purchasePage={purchasePage}
+      hasMorePurchases={hasMorePurchases} productPage={page} selectedProductId={selectedId} />}
 
     <section className="mt-5 overflow-hidden rounded-xl border border-border bg-card">
       <div className="border-b border-border p-5"><h2 className="text-base font-semibold">Daftar produk</h2><p className="mt-1 text-xs text-muted-foreground">{products.length} produk pada halaman ini · harga adalah acuan, nilai persediaan berasal dari transaksi</p></div>

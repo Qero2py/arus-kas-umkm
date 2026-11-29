@@ -24,6 +24,8 @@ export type CreditDocument = {
   paid: number;
   outstanding: number;
   correctable: boolean;
+  voided: boolean;
+  tradeKind: "sale" | "purchase" | null;
 };
 export type CreditPayment = {
   id: string; documentId: string; paidDate: string; amount: number; cashAccountCode: string;
@@ -76,7 +78,8 @@ export async function loadAccountingCredit(page: number) {
   try {
     const documentRows = documentsResult.data.slice(0, pageSize);
     const ids = documentRows.map((row: Record<string, unknown>) => String(row.id));
-    const [paymentsResult, stockResult, linkedAssetsResult] = ids.length ? await Promise.all([
+    const [paymentsResult, stockResult, linkedAssetsResult, voidedResult,
+      retailResult, purchaseResult] = ids.length ? await Promise.all([
       context.supabase.from("accounting_credit_payments")
         .select("id,document_id,paid_date,amount,cash_account_id")
         .eq("business_id", context.business.id).in("document_id", ids)
@@ -85,8 +88,15 @@ export async function loadAccountingCredit(page: number) {
         .eq("business_id", context.business.id).in("credit_document_id", ids),
       context.supabase.from("accounting_fixed_assets").select("credit_document_id")
         .eq("business_id", context.business.id).in("credit_document_id", ids),
-    ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
-    if (paymentsResult.error || stockResult.error || linkedAssetsResult.error)
+      context.supabase.from("accounting_credit_documents").select("id,voided_at")
+        .eq("business_id", context.business.id).in("id", ids),
+      context.supabase.from("retail_sales").select("id")
+        .eq("business_id", context.business.id).in("credit_document_id", ids),
+      context.supabase.from("stock_purchase_batches").select("id")
+        .eq("business_id", context.business.id).in("credit_document_id", ids),
+    ]) : Array.from({ length: 6 }, () => ({ data: [], error: null }));
+    if (paymentsResult.error || stockResult.error || linkedAssetsResult.error
+      || voidedResult.error || retailResult.error || purchaseResult.error)
       return { ok: false as const, message: "Rincian koreksi dokumen belum dapat dimuat." };
     const accountRows = accountsResult.data ?? [];
     const accountCodes = new Map(accountRows.map((row) => [row.id, row.code]));
@@ -95,14 +105,20 @@ export async function loadAccountingCredit(page: number) {
       ...(stockResult.data ?? []).map((row) => row.credit_document_id),
       ...(linkedAssetsResult.data ?? []).map((row) => row.credit_document_id),
     ]);
+    const voidedIds = new Set((voidedResult.data ?? []).filter((row) => row.voided_at).map((row) => row.id));
+    const retailIds = new Set((retailResult.data ?? []).map((row) => row.id));
+    const purchaseIds = new Set((purchaseResult.data ?? []).map((row) => row.id));
     const documents: CreditDocument[] = documentRows.map((row: Record<string, unknown>) => ({
       id: String(row.id), kind: row.kind as CreditDocument["kind"],
       origin: row.recognition_account_code ? "operational" : "opening",
       contactName: String(row.contact_name), documentNo: String(row.document_no),
       issueDate: String(row.issue_date), dueDate: String(row.due_date),
       description: String(row.description), amount: safeRupiah(row.amount),
-      paid: safeRupiah(row.paid), outstanding: safeRupiah(row.outstanding),
-      correctable: !linkedIds.has(String(row.id)) &&
+      paid: safeRupiah(row.paid), outstanding: voidedIds.has(String(row.id)) ? 0 : safeRupiah(row.outstanding),
+      voided: voidedIds.has(String(row.id)),
+      tradeKind: retailIds.has(String(row.id)) ? "sale"
+        : purchaseIds.has(String(row.id)) ? "purchase" : null,
+      correctable: !voidedIds.has(String(row.id)) && !linkedIds.has(String(row.id)) &&
         accountRoles.get(String(row.recognition_account_code)) === (row.kind === "sale" ? "revenue" : "expense"),
     }));
     const payments: CreditPayment[] = (paymentsResult.data ?? []).map((row) => ({

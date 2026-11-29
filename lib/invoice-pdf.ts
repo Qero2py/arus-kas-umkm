@@ -51,6 +51,7 @@ export async function createInvoicePdf(invoice: Invoice, paper: 58 | 80) {
   const money = (value: number) => `Rp ${value.toLocaleString("id-ID")}`;
   draw(invoice.businessName, bold, 11, 15);
   draw("INVOICE PENJUALAN", bold, 8);
+  if (invoice.voided) draw("DIBATALKAN - bukan tagihan aktif", bold, 8);
   divider();
   draw(`No: ${invoice.documentNo}`, bold);
   draw(`Tanggal: ${invoice.issueDate}`);
@@ -71,7 +72,7 @@ export async function createInvoicePdf(invoice: Invoice, paper: 58 | 80) {
   divider();
   draw(`Total: ${money(invoice.amount)}`, bold);
   draw(`Dibayar: ${money(invoice.paid)}`);
-  draw(`Sisa: ${money(invoice.outstanding)}`, bold);
+  draw(`${invoice.voided ? "Tagihan aktif" : "Sisa"}: ${money(invoice.outstanding)}`, bold);
   y -= 4;
   divider();
   draw("Dibuat dari dokumen yang dibukukan di Arus.", regular, 7, 10);

@@ -27,6 +27,7 @@ export async function loadCashReceipt(id: string) {
     journalId: id, receiptNo: String(row.receiptNo), businessName: String(row.businessName),
     date: String(row.date), description: String(row.description), cashName: String(row.cashName),
     amount, items, corrected: row.corrected === true,
+    voided: row.voided === true,
   } };
 }
 

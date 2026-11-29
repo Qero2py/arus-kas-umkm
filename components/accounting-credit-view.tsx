@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { createAccountingCreditDocument, recordAccountingCreditPayment } from "@/app/actions/accounting-credit";
 import { ContactPicker } from "@/components/contact-picker";
 import { PageHeading } from "@/components/page-heading";
+import { TradeDocumentVoid } from "@/components/trade-document-void";
 import type { Account } from "@/lib/accounting";
 import { formatRupiah } from "@/lib/format";
 import type { CreditDocument } from "@/lib/supabase/accounting-credit";
@@ -165,7 +166,7 @@ export function AccountingCreditView({ documents, accounts, businessName, invent
             setPaymentDocumentId(event.target.value); setPaidAmount(""); paymentId.current = null;
           }} required className={fieldClass}>
             {!paymentDocumentId && <option value="" disabled hidden>Pilih dokumen yang belum lunas</option>}
-            {documents.filter((item) => item.outstanding > 0).map((item) => <option key={item.id} value={item.id}>
+            {documents.filter((item) => !item.voided && item.outstanding > 0).map((item) => <option key={item.id} value={item.id}>
               {item.documentNo} · {item.contactName} · sisa {formatRupiah(item.outstanding)}
             </option>)}
           </select></label>
@@ -189,11 +190,13 @@ export function AccountingCreditView({ documents, accounts, businessName, invent
       {documents.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
         <thead className="bg-secondary/70 text-left text-xs text-muted-foreground"><tr><th className="px-5 py-3">Dokumen</th><th className="px-5 py-3">Pihak</th><th className="px-5 py-3">Jatuh tempo</th><th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Dibayar</th><th className="px-5 py-3 text-right">Sisa</th></tr></thead>
         <tbody className="divide-y divide-border/70">{documents.map((item) => <tr key={item.id}>
-          <td className="px-5 py-3"><span className="font-semibold">{item.documentNo}</span><span className="mt-1 block text-xs text-muted-foreground">{item.origin === "opening" ? "Saldo pembuka" : item.kind === "sale" ? "Penjualan" : "Pembelian"} · {item.issueDate}</span><span className="mt-1 block text-xs text-muted-foreground">{item.description}</span>{item.kind === "sale" && item.origin === "operational" && <Link href={`/accounting/credit/${item.id}/invoice`} className="mt-2 inline-block text-xs font-semibold text-primary underline">Lihat / cetak invoice</Link>}</td>
+          <td className="px-5 py-3"><span className="font-semibold">{item.documentNo}</span><span className="mt-1 block text-xs text-muted-foreground">{item.origin === "opening" ? "Saldo pembuka" : item.kind === "sale" ? "Penjualan" : "Pembelian"} · {item.issueDate}</span><span className="mt-1 block text-xs text-muted-foreground">{item.description}</span>{item.kind === "sale" && item.origin === "operational" && <Link href={`/accounting/credit/${item.id}/invoice`} className="mt-2 block text-xs font-semibold text-primary underline">Lihat / cetak invoice</Link>}
+            {item.tradeKind && <div className="mt-2"><TradeDocumentVoid documentId={item.id} kind={item.tradeKind} payment="credit"
+              sourceDate={item.issueDate} today={today} voided={item.voided} /></div>}</td>
           <td className="px-5 py-3">{item.contactName}</td><td className="whitespace-nowrap px-5 py-3">{item.dueDate}</td>
           <td className="px-5 py-3 text-right tabular-nums">{formatRupiah(item.amount)}</td>
           <td className="px-5 py-3 text-right tabular-nums">{formatRupiah(item.paid)}</td>
-          <td className={`px-5 py-3 text-right font-semibold tabular-nums ${item.outstanding ? "text-[#812e22]" : "text-[#356548]"}`}>{item.outstanding ? formatRupiah(item.outstanding) : "Lunas"}</td>
+          <td className={`px-5 py-3 text-right font-semibold tabular-nums ${item.outstanding ? "text-[#812e22]" : "text-[#356548]"}`}>{item.voided ? "Dibatalkan" : item.outstanding ? formatRupiah(item.outstanding) : "Lunas"}</td>
         </tr>)}</tbody>
       </table></div> : <p className="p-5 text-sm text-muted-foreground">Belum ada dokumen tempo. Buat dokumen pertama melalui formulir di atas.</p>}
     </section>

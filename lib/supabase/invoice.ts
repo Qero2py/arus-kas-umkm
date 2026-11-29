@@ -18,7 +18,7 @@ export async function loadInvoice(id: string) {
   if (context.status !== "ok" || context.role !== "owner")
     return { ok: false as const, message: "Hanya pemilik yang dapat membuka invoice." };
   const document = await context.supabase.from("accounting_credit_documents")
-    .select("id,kind,contact_id,contact_name,document_no,issue_date,due_date,description,amount,recognition_account_id")
+    .select("id,kind,contact_id,contact_name,document_no,issue_date,due_date,description,amount,recognition_account_id,voided_at")
     .eq("id", id).eq("business_id", context.business.id).maybeSingle();
   if (document.error || !document.data || document.data.kind !== "sale" || !document.data.recognition_account_id)
     return { ok: false as const, message: "Invoice penjualan tidak ditemukan." };
@@ -63,7 +63,9 @@ export async function loadInvoice(id: string) {
         : document.data.description,
       items,
       customerName: document.data.contact_name, phone: contact.data?.phone ?? "",
-      address: contact.data?.address ?? "", amount, paid, outstanding: amount - paid,
+      address: contact.data?.address ?? "", amount, paid,
+      outstanding: document.data.voided_at ? 0 : amount - paid,
+      voided: Boolean(document.data.voided_at),
     } };
   } catch (error) {
     return { ok: false as const, message: error instanceof Error ? error.message : "Invoice tidak valid." };

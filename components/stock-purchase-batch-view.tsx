@@ -1,19 +1,24 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { postStockPurchaseBatch, searchPurchaseProducts, type PurchaseCatalogProduct } from "@/app/actions/stock-purchase-batch";
 import { ContactPicker } from "@/components/contact-picker";
+import { TradeDocumentVoid } from "@/components/trade-document-void";
 import type { Account } from "@/lib/accounting";
 import { calculateSaleTotal } from "@/lib/cashier";
 import { formatRupiah } from "@/lib/format";
 import { formatQuantity, parseQuantity } from "@/lib/inventory";
+import type { RecentStockPurchase } from "@/lib/supabase/inventory";
 
 const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary";
 type PurchaseLine = { product: PurchaseCatalogProduct; qty: string; unitPrice: string };
 
-export function StockPurchaseBatchView({ bookDate, today, accounts }: {
-  bookDate: string; today: string; accounts: Account[];
+export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurchases,
+  purchasePage, hasMorePurchases, productPage, selectedProductId }: {
+  bookDate: string; today: string; accounts: Account[]; recentPurchases: RecentStockPurchase[];
+  purchasePage: number; hasMorePurchases: boolean; productPage: number; selectedProductId: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -159,5 +164,18 @@ export function StockPurchaseBatchView({ bookDate, today, accounts }: {
       {message && <p role="status" className="rounded-lg border border-[#a8c7ae] bg-[#edf5ee] p-3 text-sm text-[#28513a]">{message}</p>}
       {error && <p role="alert" className="rounded-lg border border-[#dba99f] bg-[#fff3f0] p-3 text-sm text-[#812e22]">{error}</p>}
     </form>
+    <div className="mt-7 border-t border-border pt-5"><h3 className="text-sm font-semibold">Riwayat pembelian stok</h3>
+      {recentPurchases.length ? <ul className="mt-2 divide-y divide-border">{recentPurchases.map((purchase) =>
+        <li key={purchase.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
+          <div><strong>{purchase.purchase_date} · {purchase.payment === "cash" ? "Lunas" : "Tempo"}</strong>
+            <p className="mt-1 font-semibold tabular-nums">{formatRupiah(Number(purchase.amount))}</p></div>
+          <TradeDocumentVoid documentId={purchase.id} kind="purchase" payment={purchase.payment}
+            sourceDate={purchase.purchase_date} today={today} voided={Boolean(purchase.voided_at)} />
+        </li>)}</ul> : <p className="mt-2 text-xs text-muted-foreground">Belum ada pembelian stok pada halaman ini.</p>}
+      {(purchasePage > 1 || hasMorePurchases) && <nav aria-label="Halaman riwayat pembelian" className="mt-3 flex justify-between gap-3 text-xs font-semibold text-primary">
+        {purchasePage > 1 ? <Link href={`/accounting/inventory?page=${productPage}&product=${selectedProductId}&purchases=${purchasePage - 1}`} className="underline">Sebelumnya</Link> : <span />}
+        {hasMorePurchases && <Link href={`/accounting/inventory?page=${productPage}&product=${selectedProductId}&purchases=${purchasePage + 1}`} className="underline">Berikutnya</Link>}
+      </nav>}
+    </div>
   </section>;
 }

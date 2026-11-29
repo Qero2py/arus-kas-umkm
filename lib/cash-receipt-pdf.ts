@@ -47,7 +47,8 @@ export async function createCashReceiptPdf(receipt: CashReceipt, paper: 58 | 80)
   } else draw(receipt.description);
   rule();
   draw(`TOTAL: Rp ${receipt.amount.toLocaleString("id-ID")}`, true, 10);
-  if (receipt.corrected) { rule(); draw("DIKOREKSI - jangan gunakan sebagai bukti transaksi aktif", true); }
+  if (receipt.voided || receipt.corrected) { rule();
+    draw(`${receipt.voided ? "DIBATALKAN" : "DIKOREKSI"} - jangan gunakan sebagai bukti transaksi aktif`, true); }
   rule();
   draw("Dibukukan di Arus.", false, 7);
   if (y < 10) throw new Error("Isi struk terlalu panjang untuk ukuran kertas.");
