@@ -53,8 +53,8 @@ export function CashierView({ businessName, role, accounts, products: initialPro
   const requestId = useRef<string | null>(null);
   const total = cart.reduce((sum, line) => sum + (calculateSaleTotal(line.qty, Number(line.unitPrice)) ?? 0), 0);
   const search = query.trim();
-  const localProducts = catalog.filter((item) => `${item.name} ${item.sku}`.toLocaleLowerCase("id-ID")
-    .includes(search.toLocaleLowerCase("id-ID")));
+  const localProducts = search ? catalog.filter((item) => `${item.name} ${item.sku}`.toLocaleLowerCase("id-ID")
+    .includes(search.toLocaleLowerCase("id-ID"))) : catalog;
   const catalogComplete = catalog.length < 30;
   const visibleProducts = !catalogComplete && search && resultsQuery === search ? products : localProducts;
   const visibleContacts = contactResultsQuery === contactQuery.trim() ? contacts : contacts.filter((item) =>
@@ -179,7 +179,9 @@ export function CashierView({ businessName, role, accounts, products: initialPro
             <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Jumlah ({draftProduct.unit})<input value={draftQty} onChange={(event) => setDraftQty(event.target.value)} inputMode="decimal" className={field} /></label>
               <label className="text-xs font-medium">Harga per unit (Rp)<input type="number" min="1" step="1" value={draftPrice} onChange={(event) => setDraftPrice(event.target.value)} className={field} /></label></div>
             <button type="button" onClick={addLine} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Tambah ke keranjang</button>
-          </div> : <div className="mt-2" aria-live="polite">{!catalogComplete && (searching || resultsQuery !== search) && !visibleProducts.length
+          </div> : <div className="mt-2" aria-live="polite">{!search && catalog.length
+            ? <p className="text-sm text-muted-foreground">Ketik nama atau SKU untuk mencari barang atau jasa.</p>
+            : !catalogComplete && (searching || resultsQuery !== search) && !visibleProducts.length
             ? <p className="text-sm text-muted-foreground">Mencari produk…</p>
             : searchError ? <p role="alert" className="text-sm text-[#812e22]">{searchError}</p>
               : visibleProducts.length ? <ul className="max-h-64 overflow-y-auto rounded-lg border border-border">
