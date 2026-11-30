@@ -16,15 +16,16 @@ const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background 
 type PurchaseLine = { product: PurchaseCatalogProduct; qty: string; unitPrice: string };
 
 export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurchases,
-  purchasePage, hasMorePurchases, productPage, selectedProductId, role = "owner" }: {
+  purchasePage, hasMorePurchases, productPage, selectedProductId, role = "owner",
+  initialProducts, catalogComplete }: {
   bookDate: string; today: string; accounts: Account[]; recentPurchases: RecentStockPurchase[];
   purchasePage: number; hasMorePurchases: boolean; productPage: number; selectedProductId: string;
-  role?: "owner" | "manager";
+  role?: "owner" | "manager"; initialProducts: PurchaseCatalogProduct[]; catalogComplete: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [resultsQuery, setResultsQuery] = useState("");
-  const [products, setProducts] = useState<PurchaseCatalogProduct[]>([]);
+  const [products, setProducts] = useState<PurchaseCatalogProduct[]>(initialProducts);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [draftProduct, setDraftProduct] = useState<PurchaseCatalogProduct | null>(null);
@@ -43,11 +44,16 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
   const [message, setMessage] = useState("");
   const requestId = useRef<string | null>(null);
   const total = cart.reduce((sum, line) => sum + (calculateSaleTotal(line.qty, Number(line.unitPrice)) ?? 0), 0);
+  const search = query.trim();
+  const localProducts = initialProducts.filter((item) => `${item.name} ${item.sku}`.toLocaleLowerCase("id-ID")
+    .includes(search.toLocaleLowerCase("id-ID")));
+  const visibleProducts = !catalogComplete && search && resultsQuery === search ? products : localProducts;
 
   useEffect(() => {
     if (draftProduct) return;
     let active = true;
     const search = query.trim();
+    if (!search || catalogComplete) return;
     const timer = setTimeout(async () => {
       setSearching(true); setSearchError("");
       try {
@@ -60,9 +66,9 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
       } finally {
         if (active) { setResultsQuery(search); setSearching(false); }
       }
-    }, search ? 250 : 0);
+    }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [query, draftProduct]);
+  }, [query, draftProduct, initialProducts, catalogComplete]);
 
   function addLine() {
     const qty = parseQuantity(draftQty);
@@ -122,7 +128,7 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
     <form onSubmit={submit} className="mt-5 space-y-5">
       <div><label htmlFor="purchase-product-search" className="block text-sm font-medium">Cari barang stok</label>
         <input id="purchase-product-search" type="search" value={query} onChange={(event) => {
-          setQuery(event.target.value); setResultsQuery(""); setProducts([]); setDraftProduct(null);
+          setQuery(event.target.value); setSearching(false); setSearchError(""); setDraftProduct(null);
         }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           maxLength={80} placeholder="Ketik nama atau SKU" autoComplete="off" className={field} />
         {draftProduct ? <div className="mt-2 space-y-3 rounded-lg border border-primary/30 bg-secondary p-3">
@@ -131,11 +137,11 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
           <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Jumlah ({draftProduct.unit})<input value={draftQty} onChange={(event) => setDraftQty(event.target.value)} inputMode="decimal" className={field} /></label>
             <label className="text-xs font-medium">Harga beli per unit (Rp)<input type="number" min="1" step="1" value={draftPrice} onChange={(event) => setDraftPrice(event.target.value)} className={field} /></label></div>
           <button type="button" onClick={addLine} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Tambah ke pembelian</button>
-        </div> : <div className="mt-2" aria-live="polite">{searching || resultsQuery !== query.trim()
+        </div> : <div className="mt-2" aria-live="polite">{!catalogComplete && (searching || resultsQuery !== search) && !visibleProducts.length
           ? <p className="text-sm text-muted-foreground">Mencari barang…</p>
           : searchError ? <p role="alert" className="text-sm text-[#812e22]">{searchError}</p>
-            : products.length ? <ul className="max-h-64 overflow-y-auto rounded-lg border border-border">
-              {products.map((item) => <li key={item.id} className="border-b border-border last:border-b-0"><button type="button" disabled={cart.some((line) => line.product.id === item.id)} onClick={() => {
+            : visibleProducts.length ? <ul className="max-h-64 overflow-y-auto rounded-lg border border-border">
+              {visibleProducts.map((item) => <li key={item.id} className="border-b border-border last:border-b-0"><button type="button" disabled={cart.some((line) => line.product.id === item.id)} onClick={() => {
                 setDraftProduct(item); setQuery(item.name); setDraftQty("1"); setDraftPrice(String(item.purchase_price));
               }} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-secondary disabled:opacity-40">
                 <span><strong>{item.name}</strong><span className="block text-xs text-muted-foreground">{item.sku} · {formatQuantity(item.qty_milli)} {item.unit}</span></span>

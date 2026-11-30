@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { PageHeading } from "@/components/page-heading";
 import { StaffStockCountView } from "@/components/staff-stock-count-view";
 import { StockPurchaseBatchView } from "@/components/stock-purchase-batch-view";
+import type { PurchaseCatalogProduct } from "@/app/actions/stock-purchase-batch";
 import type { Account } from "@/lib/accounting";
 import { ownerContext, todayInJakarta } from "@/lib/supabase/workspace";
 
@@ -17,7 +18,8 @@ export default async function StaffStockPage() {
     context.supabase.from("accounting_accounts").select("code,name,class,role,normal,active")
       .eq("business_id", context.business.id).order("code"),
   ]);
-  const bookDate = (catalog.data as { bookDate?: string | null } | null)?.bookDate;
+  const catalogData = catalog.data as { bookDate?: string | null; products?: PurchaseCatalogProduct[] } | null;
+  const bookDate = catalogData?.bookDate;
   if (catalog.error || accounts.error || !bookDate)
     return <p role="alert" className="rounded-xl border border-border bg-card p-6 text-sm">Pemilik perlu mengaktifkan persediaan sebelum pengelola dapat menginput stok.</p>;
   const today = todayInJakarta();
@@ -28,9 +30,12 @@ export default async function StaffStockPage() {
       <StockPurchaseBatchView bookDate={bookDate} today={today}
         accounts={(accounts.data ?? []) as Account[]} recentPurchases={[]}
         purchasePage={1} hasMorePurchases={false} productPage={1}
-        selectedProductId="" role="manager" />
+        selectedProductId="" role="manager" initialProducts={catalogData?.products ?? []}
+        catalogComplete={(catalogData?.products?.length ?? 30) < 30} />
       <StaffStockCountView bookDate={bookDate} today={today}
-        accounts={(accounts.data ?? []) as Account[]} />
+        accounts={(accounts.data ?? []) as Account[]}
+        initialProducts={catalogData?.products ?? []}
+        catalogComplete={(catalogData?.products?.length ?? 30) < 30} />
     </div>
   </>;
 }

@@ -15,6 +15,8 @@ export function ContactPicker({ kind, value, onChange, label }: {
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const title = label ?? (kind === "sale" ? "Pelanggan" : "Pemasok");
+  const visibleResults = resultsQuery === query.trim() ? results : results.filter((item) =>
+    item.name.toLocaleLowerCase("id-ID").includes(query.trim().toLocaleLowerCase("id-ID")));
 
   useEffect(() => {
     if (value || query.trim().length < 2) return;
@@ -38,7 +40,7 @@ export function ContactPicker({ kind, value, onChange, label }: {
 
   return <div>
     <label className="block text-sm font-medium">Cari {title.toLocaleLowerCase("id-ID")}
-      <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setResultsQuery(""); setResults([]); setSelectedName(""); onChange(""); }}
+      <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setSearching(false); setError(""); setSelectedName(""); onChange(""); }}
         onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
         maxLength={80} placeholder="Ketik sedikitnya dua huruf" autoComplete="off"
         className="mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary" />
@@ -47,9 +49,9 @@ export function ContactPicker({ kind, value, onChange, label }: {
       <strong>{selectedName}</strong><button type="button" onClick={() => { setQuery(""); setSelectedName(""); onChange(""); }} className="min-h-10 font-semibold text-primary underline">Ubah</button>
     </div> : <div className="mt-2" aria-live="polite">
       {query.trim().length < 2 ? <p className="text-xs text-muted-foreground">Ketik sedikitnya dua huruf.</p>
-        : searching || resultsQuery !== query.trim() ? <p className="text-sm text-muted-foreground">Mencari kontak…</p>
+        : (searching || resultsQuery !== query.trim()) && !visibleResults.length ? <p className="text-sm text-muted-foreground">Mencari kontak…</p>
           : error ? <p role="alert" className="text-sm text-[#812e22]">{error}</p>
-            : results.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{results.map((item) => <li key={item.id}>
+            : visibleResults.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{visibleResults.map((item) => <li key={item.id}>
               <button type="button" onClick={() => { setQuery(item.name); setSelectedName(item.name); onChange(item.id); }}
                 className="min-h-11 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary focus:bg-secondary">{item.name}</button>
             </li>)}</ul> : <p className="text-sm text-muted-foreground">{title} tidak ditemukan.</p>}

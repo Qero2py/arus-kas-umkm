@@ -23,6 +23,8 @@ export function CashierView({ businessName, role, accounts, products: initialPro
   salesPage: number; hasMoreSales: boolean; today: string;
 }) {
   const router = useRouter();
+  const [freshCatalog, setFreshCatalog] = useState<{ base: CashierProduct[]; products: CashierProduct[] } | null>(null);
+  const catalog = freshCatalog?.base === initialProducts ? freshCatalog.products : initialProducts;
   const [products, setProducts] = useState(initialProducts);
   const [query, setQuery] = useState("");
   const [resultsQuery, setResultsQuery] = useState("");
@@ -50,11 +52,19 @@ export function CashierView({ businessName, role, accounts, products: initialPro
   const [result, setResult] = useState<{ label: string; href: string } | null>(null);
   const requestId = useRef<string | null>(null);
   const total = cart.reduce((sum, line) => sum + (calculateSaleTotal(line.qty, Number(line.unitPrice)) ?? 0), 0);
+  const search = query.trim();
+  const localProducts = catalog.filter((item) => `${item.name} ${item.sku}`.toLocaleLowerCase("id-ID")
+    .includes(search.toLocaleLowerCase("id-ID")));
+  const catalogComplete = catalog.length < 30;
+  const visibleProducts = !catalogComplete && search && resultsQuery === search ? products : localProducts;
+  const visibleContacts = contactResultsQuery === contactQuery.trim() ? contacts : contacts.filter((item) =>
+    item.name.toLocaleLowerCase("id-ID").includes(contactQuery.trim().toLocaleLowerCase("id-ID")));
 
   useEffect(() => {
     if (draftProduct) return;
     let active = true;
     const search = query.trim();
+    if (!search || catalog.length < 30) return;
     const timer = setTimeout(async () => {
       setSearching(true); setSearchError("");
       try {
@@ -67,9 +77,9 @@ export function CashierView({ businessName, role, accounts, products: initialPro
       } finally {
         if (active) { setResultsQuery(search); setSearching(false); }
       }
-    }, search ? 250 : 0);
+    }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [query, draftProduct]);
+  }, [query, draftProduct, catalog]);
 
   useEffect(() => {
     if (role !== "owner" || contactId || contactQuery.trim().length < 2) return;
@@ -147,7 +157,7 @@ export function CashierView({ businessName, role, accounts, products: initialPro
       requestId.current = null; setCart([]); setDocumentNo("");
       setContactId(""); setContactName(""); setContactQuery("");
       const fresh = await searchCashierProducts("").catch(() => null);
-      if (fresh?.ok) setProducts(fresh.products as CashierProduct[]);
+      if (fresh?.ok) { setFreshCatalog({ base: initialProducts, products: fresh.products as CashierProduct[] }); setProducts(fresh.products as CashierProduct[]); }
       router.refresh();
     } catch { setError("Hasil penjualan belum diketahui. Periksa transaksi atau tagihan sebelum mengulang."); }
     finally { setBusy(false); }
@@ -160,7 +170,7 @@ export function CashierView({ businessName, role, accounts, products: initialPro
       <form onSubmit={submit} className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div><label htmlFor="cashier-product-search" className="block text-sm font-medium">Cari barang atau jasa</label>
           <input id="cashier-product-search" type="search" value={query} onChange={(event) => {
-            setQuery(event.target.value); setResultsQuery(""); setProducts([]); setDraftProduct(null);
+            setQuery(event.target.value); setSearching(false); setSearchError(""); setDraftProduct(null);
           }} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
             maxLength={80} placeholder="Ketik nama atau SKU" autoComplete="off" className={field} />
           {draftProduct ? <div className="mt-2 space-y-3 rounded-lg border border-primary/30 bg-secondary p-3 text-sm">
@@ -169,11 +179,11 @@ export function CashierView({ businessName, role, accounts, products: initialPro
             <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Jumlah ({draftProduct.unit})<input value={draftQty} onChange={(event) => setDraftQty(event.target.value)} inputMode="decimal" className={field} /></label>
               <label className="text-xs font-medium">Harga per unit (Rp)<input type="number" min="1" step="1" value={draftPrice} onChange={(event) => setDraftPrice(event.target.value)} className={field} /></label></div>
             <button type="button" onClick={addLine} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Tambah ke keranjang</button>
-          </div> : <div className="mt-2" aria-live="polite">{searching || resultsQuery !== query.trim()
+          </div> : <div className="mt-2" aria-live="polite">{!catalogComplete && (searching || resultsQuery !== search) && !visibleProducts.length
             ? <p className="text-sm text-muted-foreground">Mencari produk…</p>
             : searchError ? <p role="alert" className="text-sm text-[#812e22]">{searchError}</p>
-              : products.length ? <ul className="max-h-64 overflow-y-auto rounded-lg border border-border">
-                {products.map((item) => <li key={item.id} className="border-b border-border last:border-b-0"><button type="button" disabled={cart.some((line) => line.product.id === item.id)} onClick={() => {
+              : visibleProducts.length ? <ul className="max-h-64 overflow-y-auto rounded-lg border border-border">
+                {visibleProducts.map((item) => <li key={item.id} className="border-b border-border last:border-b-0"><button type="button" disabled={cart.some((line) => line.product.id === item.id)} onClick={() => {
                   setDraftProduct(item); setQuery(item.name); setDraftQty("1"); setDraftPrice(String(item.sale_price));
                 }} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-secondary disabled:opacity-40">
                   <span><strong>{item.name}</strong><span className="block text-xs text-muted-foreground">{item.sku} · {item.kind === "stock" ? `Stok ${formatQuantity(item.qty_milli)} ${item.unit}` : "Jasa"}</span></span>
@@ -196,10 +206,10 @@ export function CashierView({ businessName, role, accounts, products: initialPro
         {payment === "cash" ? <label className="block text-sm font-medium">Masuk ke kas/bank<select value={cashCode} onChange={(event) => { setCashCode(event.target.value); requestId.current = null; }} required className={field}>
           {!cashCode && <option value="" disabled hidden>Pilih kas/bank</option>}{accounts.filter((item) => item.active && item.role === "cash").map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
           : <div className="space-y-4 rounded-xl border border-border p-4"><div><label htmlFor="cashier-contact-search" className="block text-sm font-medium">Cari pelanggan</label>
-            <input id="cashier-contact-search" type="search" value={contactQuery} onChange={(event) => { setContactQuery(event.target.value); setContactId(""); setContactName(""); requestId.current = null; }}
+            <input id="cashier-contact-search" type="search" value={contactQuery} onChange={(event) => { setContactQuery(event.target.value); setSearchingContacts(false); setContactSearchError(""); setContactId(""); setContactName(""); requestId.current = null; }}
               onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} maxLength={80} placeholder="Ketik sedikitnya dua huruf" autoComplete="off" className={field} />
             {contactId ? <div className="mt-2 flex items-center justify-between rounded-lg border border-primary/30 bg-secondary p-3 text-sm"><strong>{contactName}</strong><button type="button" onClick={() => { setContactId(""); setContactName(""); setContactQuery(""); }} className="min-h-10 font-semibold text-primary underline">Ubah</button></div>
-              : <div className="mt-2" aria-live="polite">{contactQuery.trim().length < 2 ? <p className="text-xs text-muted-foreground">Ketik sedikitnya dua huruf nama pelanggan.</p> : searchingContacts || contactResultsQuery !== contactQuery.trim() ? <p className="text-sm text-muted-foreground">Mencari pelanggan…</p> : contactSearchError ? <p role="alert" className="text-sm text-[#812e22]">{contactSearchError}</p> : contacts.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{contacts.map((item) => <li key={item.id}><button type="button" onClick={() => { setContactId(item.id); setContactName(item.name); setContactQuery(item.name); requestId.current = null; }} className="min-h-11 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name}</button></li>)}</ul> : <p className="text-sm text-muted-foreground">Pelanggan tidak ditemukan.</p>}</div>}</div>
+              : <div className="mt-2" aria-live="polite">{contactQuery.trim().length < 2 ? <p className="text-xs text-muted-foreground">Ketik sedikitnya dua huruf nama pelanggan.</p> : (searchingContacts || contactResultsQuery !== contactQuery.trim()) && !visibleContacts.length ? <p className="text-sm text-muted-foreground">Mencari pelanggan…</p> : contactSearchError ? <p role="alert" className="text-sm text-[#812e22]">{contactSearchError}</p> : visibleContacts.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{visibleContacts.map((item) => <li key={item.id}><button type="button" onClick={() => { setContactId(item.id); setContactName(item.name); setContactQuery(item.name); requestId.current = null; }} className="min-h-11 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name}</button></li>)}</ul> : <p className="text-sm text-muted-foreground">Pelanggan tidak ditemukan.</p>}</div>}</div>
             <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium">Nomor bon<input value={documentNo} onChange={(event) => { setDocumentNo(event.target.value.toUpperCase()); requestId.current = null; }} required maxLength={40} pattern="[A-Z0-9][A-Z0-9._/-]{0,39}" placeholder="BON-001" className={field} /></label>
               <label className="block text-sm font-medium">Jatuh tempo<input type="date" min={date} value={dueDate} onChange={(event) => { setDueDate(event.target.value); requestId.current = null; }} required className={field} /></label></div>
             <label className="block text-sm font-medium">Akun piutang<select value={controlCode} onChange={(event) => { setControlCode(event.target.value); requestId.current = null; }} required className={field}>
@@ -207,10 +217,10 @@ export function CashierView({ businessName, role, accounts, products: initialPro
             <p className="text-xs text-muted-foreground">Belum ada pelanggan? <Link href="/accounting/contacts" className="font-semibold text-primary underline">Tambah di kontak</Link>.</p></div>}
         {payment === "cash" && role === "owner" && <div className="rounded-xl border border-border p-4"><label htmlFor="cashier-cash-customer-search" className="block text-sm font-medium">Pelanggan (opsional)</label>
           <p className="mt-1 text-xs text-muted-foreground">Pilih kontak agar penjualan tunai masuk analisis pelanggan.</p>
-          <input id="cashier-cash-customer-search" type="search" value={contactQuery} onChange={(event) => { setContactQuery(event.target.value); setContactId(""); setContactName(""); requestId.current = null; }}
+          <input id="cashier-cash-customer-search" type="search" value={contactQuery} onChange={(event) => { setContactQuery(event.target.value); setSearchingContacts(false); setContactSearchError(""); setContactId(""); setContactName(""); requestId.current = null; }}
             onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} maxLength={80} placeholder="Ketik nama pelanggan" autoComplete="off" className={field} />
           {contactId ? <div className="mt-2 flex items-center justify-between rounded-lg border border-primary/30 bg-secondary p-3 text-sm"><strong>{contactName}</strong><button type="button" onClick={() => { setContactId(""); setContactName(""); setContactQuery(""); requestId.current = null; }} className="min-h-10 font-semibold text-primary underline">Hapus</button></div>
-            : contactQuery.trim().length >= 2 && <div className="mt-2" aria-live="polite">{searchingContacts || contactResultsQuery !== contactQuery.trim() ? <p className="text-sm text-muted-foreground">Mencari pelanggan…</p> : contactSearchError ? <p role="alert" className="text-sm text-[#812e22]">{contactSearchError}</p> : contacts.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{contacts.map((item) => <li key={item.id}><button type="button" onClick={() => { setContactId(item.id); setContactName(item.name); setContactQuery(item.name); requestId.current = null; }} className="min-h-11 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name}</button></li>)}</ul> : <p className="text-sm text-muted-foreground">Pelanggan tidak ditemukan.</p>}</div>}
+            : contactQuery.trim().length >= 2 && <div className="mt-2" aria-live="polite">{(searchingContacts || contactResultsQuery !== contactQuery.trim()) && !visibleContacts.length ? <p className="text-sm text-muted-foreground">Mencari pelanggan…</p> : contactSearchError ? <p role="alert" className="text-sm text-[#812e22]">{contactSearchError}</p> : visibleContacts.length ? <ul className="max-h-48 overflow-y-auto rounded-lg border border-border">{visibleContacts.map((item) => <li key={item.id}><button type="button" onClick={() => { setContactId(item.id); setContactName(item.name); setContactQuery(item.name); requestId.current = null; }} className="min-h-11 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name}</button></li>)}</ul> : <p className="text-sm text-muted-foreground">Pelanggan tidak ditemukan.</p>}</div>}
         </div>}
         <button type="submit" disabled={busy || cart.length === 0} className="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Membukukan…" : "Selesaikan penjualan"}</button>
         {result && <p role="status" className="rounded-lg border border-[#a8c7ae] bg-[#edf5ee] p-3 text-sm text-[#28513a]">Penjualan sudah dibukukan. <Link href={result.href} className="font-semibold underline">{result.label}</Link>.</p>}

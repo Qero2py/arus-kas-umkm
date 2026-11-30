@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { activateInventory, createInventoryProduct, postInventoryEvent } from "@/app/actions/inventory";
 import { PageHeading } from "@/components/page-heading";
 import { StockPurchaseBatchView } from "@/components/stock-purchase-batch-view";
@@ -26,10 +26,10 @@ function AccountSelect({ label, roles, accounts, value, onChange }: {
 }
 
 export function InventoryView({ businessName, products, openings, bookDate, accounts, movements,
-  selectedId, recentPurchases, purchasePage, hasMorePurchases, today, page }: {
+  selectedId, recentPurchases, purchasePage, hasMorePurchases, today, page, hasMore }: {
   businessName: string; products: InventoryProduct[]; openings: InventoryProduct[]; bookDate: string | null;
   accounts: Account[]; movements: InventoryMovement[]; selectedId: string; today: string; page: number;
-  recentPurchases: RecentStockPurchase[]; purchasePage: number; hasMorePurchases: boolean;
+  recentPurchases: RecentStockPurchase[]; purchasePage: number; hasMorePurchases: boolean; hasMore: boolean;
 }) {
   const router = useRouter();
   const [productKind, setProductKind] = useState<"stock" | "service">("stock");
@@ -44,7 +44,7 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
   const [openingBusy, setOpeningBusy] = useState(false); const [openingError, setOpeningError] = useState("");
   const [openingMessage, setOpeningMessage] = useState("");
 
-  const stockProducts = products.filter((item) => item.kind === "stock");
+  const stockProducts = useMemo(() => products.filter((item) => item.kind === "stock"), [products]);
   const [eventProductId, setEventProductId] = useState(stockProducts[0]?.id ?? "");
   const eventKind = "opname" as const;
   const [eventDate, setEventDate] = useState(today);
@@ -177,7 +177,9 @@ export function InventoryView({ businessName, products, openings, bookDate, acco
 
     {bookDate && <StockPurchaseBatchView bookDate={bookDate} today={today} accounts={accounts}
       recentPurchases={recentPurchases} purchasePage={purchasePage}
-      hasMorePurchases={hasMorePurchases} productPage={page} selectedProductId={selectedId} />}
+      hasMorePurchases={hasMorePurchases} productPage={page} selectedProductId={selectedId}
+      initialProducts={stockProducts}
+      catalogComplete={page === 1 && !hasMore && products.length < 30} />}
 
     <section className="mt-5 overflow-hidden rounded-xl border border-border bg-card">
       <div className="border-b border-border p-5"><h2 className="text-base font-semibold">Daftar produk</h2><p className="mt-1 text-xs text-muted-foreground">{products.length} produk pada halaman ini · harga adalah acuan, nilai persediaan berasal dari transaksi</p></div>

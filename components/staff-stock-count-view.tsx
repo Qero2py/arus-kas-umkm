@@ -9,13 +9,14 @@ import { formatQuantity, parseQuantity } from "@/lib/inventory";
 
 const field = "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm";
 
-export function StaffStockCountView({ bookDate, today, accounts }: {
+export function StaffStockCountView({ bookDate, today, accounts, initialProducts, catalogComplete }: {
   bookDate: string; today: string; accounts: Account[];
+  initialProducts: PurchaseCatalogProduct[]; catalogComplete: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [resultsQuery, setResultsQuery] = useState("");
-  const [products, setProducts] = useState<PurchaseCatalogProduct[]>([]);
+  const [products, setProducts] = useState<PurchaseCatalogProduct[]>(initialProducts);
   const [selected, setSelected] = useState<PurchaseCatalogProduct | null>(null);
   const [searchError, setSearchError] = useState("");
   const [searching, setSearching] = useState(false);
@@ -27,11 +28,16 @@ export function StaffStockCountView({ bookDate, today, accounts }: {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const requestId = useRef<string | null>(null);
+  const search = query.trim();
+  const localProducts = initialProducts.filter((item) => `${item.name} ${item.sku}`.toLocaleLowerCase("id-ID")
+    .includes(search.toLocaleLowerCase("id-ID")));
+  const visibleProducts = !catalogComplete && search && resultsQuery === search ? products : localProducts;
 
   useEffect(() => {
     if (selected) return;
     let active = true;
     const search = query.trim();
+    if (!search || catalogComplete) return;
     const timer = setTimeout(async () => {
       setSearching(true); setSearchError("");
       try {
@@ -41,9 +47,9 @@ export function StaffStockCountView({ bookDate, today, accounts }: {
         else { setProducts([]); setSearchError(result.message); }
       } catch { if (active) { setProducts([]); setSearchError("Barang belum dapat dicari."); } }
       finally { if (active) { setResultsQuery(search); setSearching(false); } }
-    }, search ? 250 : 0);
+    }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [query, selected]);
+  }, [query, selected, initialProducts, catalogComplete]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !selected) return;
@@ -78,15 +84,15 @@ export function StaffStockCountView({ bookDate, today, accounts }: {
     <form onSubmit={submit} className="mt-5 space-y-4">
       <div><label htmlFor="staff-stock-search" className="text-sm font-medium">Cari barang</label>
         <input id="staff-stock-search" type="search" value={query}
-          onChange={(event) => { setQuery(event.target.value); setSelected(null); requestId.current = null; }}
+          onChange={(event) => { setQuery(event.target.value); setSearching(false); setSearchError(""); setSelected(null); requestId.current = null; }}
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           maxLength={80} placeholder="Ketik nama atau SKU" autoComplete="off" className={field} />
         {selected ? <p className="mt-2 rounded-lg bg-secondary p-3 text-sm">{selected.name} · sistem: {formatQuantity(selected.qty_milli)} {selected.unit}
           <button type="button" onClick={() => { setSelected(null); setQuery(""); }} className="ml-2 font-semibold text-primary underline">Ubah</button></p>
-          : <div className="mt-2" aria-live="polite">{searching || resultsQuery !== query.trim()
+          : <div className="mt-2" aria-live="polite">{!catalogComplete && (searching || resultsQuery !== search) && !visibleProducts.length
             ? <p className="text-xs text-muted-foreground">Mencari barang…</p>
             : searchError ? <p role="alert" className="text-xs text-[#812e22]">{searchError}</p>
-            : products.length ? <ul className="max-h-44 overflow-y-auto rounded-lg border border-border">{products.map((item) => <li key={item.id}><button type="button"
+            : visibleProducts.length ? <ul className="max-h-44 overflow-y-auto rounded-lg border border-border">{visibleProducts.map((item) => <li key={item.id}><button type="button"
               onClick={() => { setSelected(item); setQuery(item.name); setPhysicalQty(formatQuantity(item.qty_milli)); requestId.current = null; }}
               className="min-h-10 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name} · {item.sku} · {formatQuantity(item.qty_milli)} {item.unit}</button></li>)}</ul>
               : <p className="text-xs text-muted-foreground">Barang tidak ditemukan.</p>}</div>}</div>
