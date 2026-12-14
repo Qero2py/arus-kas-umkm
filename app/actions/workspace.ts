@@ -242,6 +242,7 @@ export async function signUpWithPassword(email: string, password: string) {
 
 export async function signOut() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) return { ok: false as const, message: "Belum bisa keluar. Periksa koneksi lalu coba lagi." };
   return { ok: true as const };
 }

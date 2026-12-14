@@ -50,9 +50,10 @@ const sections: NavSection[] = [
 type SidebarProps = {
   pathname: string; live: boolean; role: "owner" | "manager";
   businessName: string; ownerEmail: string; onNavigate?: () => void; onSignOut: () => void;
+  signOutBusy: boolean; signOutError: string;
 };
 
-function SidebarContent({ pathname, live, role, businessName, ownerEmail, onNavigate, onSignOut }: SidebarProps) {
+function SidebarContent({ pathname, live, role, businessName, ownerEmail, onNavigate, onSignOut, signOutBusy, signOutError }: SidebarProps) {
   const receiptPath = /^\/accounting\/entries\/[^/]+\/receipt(?:\/|$)/.test(pathname);
   return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
     <div className="flex min-h-[78px] items-center gap-3 border-b border-sidebar-border px-5">
@@ -92,7 +93,8 @@ function SidebarContent({ pathname, live, role, businessName, ownerEmail, onNavi
     </nav>
     <div className="border-t border-sidebar-border p-4">
       <p className="truncate px-2 text-xs text-sidebar-foreground/70" title={ownerEmail}>{live ? ownerEmail : "Mode pratinjau"}</p>
-      {live && <button type="button" onClick={onSignOut} className="mt-2 flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-sidebar-foreground/85 hover:bg-sidebar-accent"><LogOut size={16} aria-hidden="true" />Keluar akun</button>}
+      {live && <button type="button" onClick={onSignOut} disabled={signOutBusy} className="mt-2 flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-sidebar-foreground/85 hover:bg-sidebar-accent disabled:opacity-60"><LogOut size={16} aria-hidden="true" />{signOutBusy ? "Sedang keluar…" : "Keluar akun"}</button>}
+      {signOutError && <p role="alert" className="mt-2 rounded-lg border border-[#dba99f] bg-[#fff3f0] p-2 text-xs text-[#812e22]">{signOutError}</p>}
     </div>
   </div>;
 }
@@ -106,6 +108,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const mobileSidebar = useRef<HTMLElement>(null);
   const [resetFailed, setResetFailed] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const storageUnavailable = settingsError === "unavailable" || ledgerError === "unavailable";
   const storageInvalid = settingsError === "invalid" || ledgerError === "invalid";
   const remoteError = settingsError === "remote" || ledgerError === "remote";
@@ -147,13 +151,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   async function handleSignOut() {
-    setMobileOpen(false);
-    await signOut();
-    router.replace("/login");
-    router.refresh();
+    if (signOutBusy) return;
+    setSignOutBusy(true);
+    setSignOutError("");
+    try {
+      const result = await signOut();
+      if (!result.ok) {
+        setSignOutError(result.message);
+        return;
+      }
+      setMobileOpen(false);
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setSignOutError("Belum bisa keluar. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setSignOutBusy(false);
+    }
   }
 
-  const sidebarProps = { pathname, live, role, businessName, ownerEmail, onSignOut: () => void handleSignOut() };
+  const sidebarProps = { pathname, live, role, businessName, ownerEmail, signOutBusy, signOutError, onSignOut: () => void handleSignOut() };
   return <div className="min-h-screen bg-background lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
     <aside className="sticky top-0 hidden h-screen lg:block"><SidebarContent {...sidebarProps} /></aside>
     {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden">

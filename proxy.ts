@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabaseConfig } from "@/lib/supabase/config";
 
-const protectedPaths = ["/dashboard", "/transactions", "/obligations", "/projection", "/settings", "/access", "/onboarding"];
+const protectedPaths = ["/dashboard", "/cashier", "/staff-stock", "/accounting", "/archive", "/transactions", "/obligations", "/projection", "/settings", "/access", "/onboarding"];
 
 export async function proxy(request: NextRequest) {
   if (!isSupabaseConfigured()) return NextResponse.next({ request });
@@ -38,5 +38,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/transactions/:path*", "/obligations/:path*", "/projection/:path*", "/settings/:path*", "/access/:path*", "/onboarding/:path*", "/login", "/auth/callback"],
+  matcher: ["/dashboard/:path*", "/cashier/:path*", "/staff-stock/:path*", "/accounting/:path*", "/archive/:path*", "/transactions/:path*", "/obligations/:path*", "/projection/:path*", "/settings/:path*", "/access/:path*", "/onboarding/:path*", "/login", "/auth/callback"],
 };

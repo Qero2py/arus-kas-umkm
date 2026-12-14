@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signInWithPassword, signUpWithPassword } from "@/app/actions/workspace";
@@ -11,10 +11,16 @@ export function LiveLoginView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [mode, setMode] = useState<"login" | "signup">("login");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !ready) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -50,13 +56,13 @@ export function LiveLoginView() {
       <p className="mt-10 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Kas usaha</p>
       <h1 className="mt-2 font-serif text-[34px] leading-tight">{mode === "signup" ? "Buat akun Arus" : "Masuk ke Arus"}</h1>
       <p className="mt-3 text-sm leading-6 text-muted-foreground">{mode === "signup" ? "Buat akun pemilik untuk mulai mencatat kas usaha Anda." : "Masuk untuk melihat catatan usaha Anda."}</p>
-      <form onSubmit={submit} className="mt-8 space-y-4">
+      <form method="post" onSubmit={submit} className="mt-8 space-y-4">
         {error && <p role="alert" className="rounded-lg border border-[#dba99f] bg-[#fff3f0] p-3 text-sm text-[#812e22]">{error}</p>}
         {notice && <p role="status" className="rounded-lg border border-border bg-secondary p-3 text-sm text-foreground">{notice}</p>}
         <label className="block text-sm font-semibold">Email<input name="email" type="email" required autoComplete="email" className="mt-1.5 h-12 w-full rounded-lg border border-border bg-card px-3 font-normal" /></label>
         <label className="block text-sm font-semibold">Kata sandi<input name="password" type="password" required minLength={mode === "signup" ? 8 : undefined} autoComplete={mode === "signup" ? "new-password" : "current-password"} className="mt-1.5 h-12 w-full rounded-lg border border-border bg-card px-3 font-normal" /></label>
         {mode === "signup" && <label className="block text-sm font-semibold">Ulangi kata sandi<input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" className="mt-1.5 h-12 w-full rounded-lg border border-border bg-card px-3 font-normal" /></label>}
-        <button type="submit" disabled={busy} className="h-12 w-full rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Memproses…" : mode === "signup" ? "Buat akun" : "Masuk"}</button>
+        <button type="submit" disabled={busy || !ready} className="h-12 w-full rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60">{busy ? "Memproses…" : mode === "signup" ? "Buat akun" : "Masuk"}</button>
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">{mode === "signup" ? "Sudah punya akun?" : "Belum punya akun?"} <button type="button" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setError(""); setNotice(""); }} className="font-semibold text-primary underline underline-offset-4">{mode === "signup" ? "Masuk" : "Buat akun"}</button></p>
     </div>
