@@ -7,7 +7,7 @@
 | Status | Draft untuk validasi dan implementasi prototipe |
 | Versi | 1.0 |
 | Terakhir diperbarui | 27 Oktober 2026 |
-| Pemilik produk | Kelompok 9, Seminar Capstone Project |
+| Pemilik produk | Kelompok 8, Seminar Capstone Project |
 | Platform | Web responsif |
 | Stack yang ditetapkan | Next.js, Vercel, Supabase |
 
