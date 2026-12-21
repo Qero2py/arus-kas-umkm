@@ -12,6 +12,7 @@ import {
 import { signOut } from "@/app/actions/workspace";
 import { useDemoSettings } from "@/components/demo-settings-provider";
 import { useDemoLedger } from "@/components/demo-ledger-provider";
+import { AssistantPanel } from "@/components/assistant-panel";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; ownerOnly?: boolean;
   managerOnly?: boolean; liveOnly?: boolean; previewOnly?: boolean };
@@ -198,5 +199,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <footer className="mt-14 flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-5 text-xs text-muted-foreground"><span>arus. · {businessName}</span><span>{live ? "Data usaha tersimpan" : "Pratinjau produk · Data simulasi"}</span></footer>
       </main>
     </div>
+    {live && dataReady && !dataError && <AssistantPanel key={ownerEmail} role={role} />}
   </div>;
 }
