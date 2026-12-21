@@ -87,7 +87,7 @@ export function accountPeriod(message: string, today: string) {
     start = utc(year - 1, 0, 1); end = utc(year - 1, 11, 31); label = "tahun lalu";
   } else {
     const match = text.match(/\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)(?:\s+(20\d{2}))?\b/);
-    const explicitYear = text.match(/\b(?:tahun|periode)\s+(20\d{2})\b/);
+    const explicitYear = text.match(/\b(?:tahun|periode)\s+(20\d{2})\b/) ?? text.match(/\b(20\d{2})\b/);
     if (match) {
       const selectedYear = match[2] ? Number(match[2]) : year;
       const selectedMonth = names.indexOf(match[1]);

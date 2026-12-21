@@ -31,6 +31,7 @@ test("account periods use the requested dates", () => {
   assert.deepEqual(accountPeriod("laba minggu ini", today), { start: today, end: today, label: "minggu ini" });
   assert.deepEqual(accountPeriod("laba November 2026", today), { start: "2026-11-01", end: "2026-11-30", label: "november 2026" });
   assert.deepEqual(accountPeriod("kas pada 5 Desember 2026", today), { start: "2026-12-05", end: "2026-12-05", label: "tanggal 2026-12-05" });
+  assert.deepEqual(accountPeriod("kalau 2025?", today), { start: "2025-01-01", end: "2025-12-31", label: "tahun 2025" });
   assert.equal(accountPeriod("kas Januari 2027", today), null);
   assert.equal(accountPeriod("kas pada 31 Februari 2026", today), null);
 });
