@@ -1,12 +1,15 @@
-import { formatDemoDate } from "@/lib/demo-calculations";
+import { formatDemoDate, getProjection } from "@/lib/demo-calculations";
 import { formatRupiah } from "@/lib/format";
 import { isGeneralQuestionSafe } from "@/lib/assistant-general-question";
+import { accountPeriod, accountQuestion, type AccountQuestion } from "@/lib/assistant-intent";
 import {
   DEFAULT_ASSISTANT_PREFERENCES,
   type AssistantPreferences,
 } from "@/lib/assistant-preferences";
 import { loadFinancialStatements } from "@/lib/supabase/financial-statements";
-import { ownerContext, todayInJakarta } from "@/lib/supabase/workspace";
+import { loadInventoryValuation } from "@/lib/supabase/inventory-valuation";
+import { loadSalesAnalytics } from "@/lib/supabase/sales-analytics";
+import { loadWorkspace, ownerContext, todayInJakarta } from "@/lib/supabase/workspace";
 
 const topics = {
   profitCash: {
@@ -90,6 +93,10 @@ const topics = {
 } as const;
 
 type TopicId = keyof typeof topics;
+const accountQuestionIds = ["overview", "profit", "profitCash", "revenue", "grossProfit", "cogs",
+  "expenses", "topExpense", "cash", "cashIn", "cashOut", "netCashFlow", "lastTransaction",
+  "receivables", "payables", "inventory", "assets", "equity",
+  "topProduct", "topCustomer", "dueReceivables", "duePayables", "lowStock", "projection"] as const;
 type GeminiResponse = { candidates?: { content?: { parts?: { text?: string }[] } }[] };
 
 function reply(body: object, status = 200) {
@@ -111,45 +118,106 @@ function isProcedure(message: string) {
   return /mencatat|catat|input|membuat|buat|di mana|kemana|buka|cetak|simpan|bayar|menggunakan|pakai|menu|fitur arus|di aplikasi/i.test(message);
 }
 
-function financialMetric(message: string) {
-  const normalized = message.toLowerCase().normalize("NFKC");
-  if (/apa (?:itu|arti|yang dimaksud)|jelaskan|perbedaan|beda apa/.test(normalized)
-      && !/berapa|usaha saya|bisnis saya|saat ini|periode ini/.test(normalized)) return null;
-  if (!/berapa|jumlah|total|kondisi usaha|usaha saya|bisnis saya|periode ini|saat ini|saldo .*sekarang/.test(normalized)) return null;
-  if (/omzet|penjualan/.test(normalized)) return "sales";
-  if (/laba|rugi|untung/.test(normalized) && /kas|bank/.test(normalized)) return "profitCash";
-  if (/laba|rugi|untung/.test(normalized)) return "profit";
-  if (/pendapatan/.test(normalized)) return "revenue";
-  if (/beban|biaya/.test(normalized)) return "expenses";
-  if (/hpp|harga pokok/.test(normalized)) return "cogs";
-  if (/piutang/.test(normalized)) return "receivables";
-  if (/utang|liabilitas/.test(normalized)) return "payables";
-  if (/kas|bank/.test(normalized)) return "cash";
-  if (/persediaan|stok/.test(normalized)) return "inventory";
-  if (/aset/.test(normalized)) return "assets";
-  if (/modal|ekuitas/.test(normalized)) return "equity";
-  return null;
-}
-
-async function financialAnswer(metric: string, message: string) {
-  if (metric === "sales") return {
-    answer: "Analisis penjualan Arus tersedia per barang, jasa, dan pelanggan dengan filter periode. Buka laporannya untuk melihat angka sesuai tanggal yang kamu pilih.",
-    href: "/accounting/sales",
-  };
-  if (/bulan ini|bulan lalu|minggu ini|hari ini/i.test(message) && metric !== "cash") return {
-    answer: "Untuk periode khusus itu, buka laporan Arus dan pilih rentang tanggalnya. Ringkasan cepat saya saat ini memakai angka tahun berjalan sampai hari ini agar tidak memberi periode yang keliru.",
-    href: "/accounting/statements",
-  };
-  const report = await loadFinancialStatements(todayInJakarta());
+async function financialAnswer(metric: AccountQuestion, message: string) {
+  const period = accountPeriod(message, todayInJakarta());
+  if (!period) return { answer: "Periode yang diminta belum terjadi atau tidak valid. Sebutkan bulan dan tahun yang sudah lewat, misalnya ‘laba November 2026’.", href: "/accounting/statements" };
+  if (["cashIn", "cashOut", "netCashFlow", "lastTransaction"].includes(metric)) {
+    const workspace = await loadWorkspace();
+    if (workspace.status !== "ok") return { answer: "Catatan kas belum dapat dimuat.", href: "/transactions" };
+    const entries = workspace.workspace.ledger.entries.filter((item) => item.date >= period.start && item.date <= period.end);
+    if (metric === "lastTransaction") {
+      const newestDate = entries.reduce((latest, item) => item.date > latest ? item.date : latest, "");
+      const latest = entries.filter((item) => item.date === newestDate);
+      return { answer: latest.length
+        ? `Pada tanggal transaksi paling baru dalam ${period.label} (${formatDemoDate(newestDate)}), tercatat ${latest.length} transaksi kas. Contoh: ${latest.slice(0, 3).map((item) => `${item.title} (${item.type === "in" ? "masuk" : "keluar"} ${formatRupiah(item.amount)})`).join(", ")}. Buka buku kas untuk seluruh rinciannya.`
+        : `Belum ada transaksi kas yang tercatat pada ${period.label}.`, href: "/transactions" };
+    }
+    const incoming = entries.filter((item) => item.type === "in").reduce((sum, item) => sum + item.amount, 0);
+    const outgoing = entries.filter((item) => item.type === "out").reduce((sum, item) => sum + item.amount, 0);
+    if (!Number.isSafeInteger(incoming) || !Number.isSafeInteger(outgoing) || !Number.isSafeInteger(incoming - outgoing))
+      return { answer: "Total arus kas melebihi batas angka yang aman untuk ditampilkan.", href: "/accounting/cash-flow" };
+    const answer = metric === "cashIn" ? `Uang masuk pada ${period.label}: ${formatRupiah(incoming)} dari ${entries.filter((item) => item.type === "in").length} transaksi kas.`
+      : metric === "cashOut" ? `Uang keluar pada ${period.label}: ${formatRupiah(outgoing)} dari ${entries.filter((item) => item.type === "out").length} transaksi kas.`
+        : `Pada ${period.label}, uang masuk ${formatRupiah(incoming)}, uang keluar ${formatRupiah(outgoing)}, sehingga arus kas bersih ${formatRupiah(incoming - outgoing)}. Ini mutasi kas, bukan laba bersih.`;
+    return { answer: `${answer} Transaksi yang belum dicatat belum termasuk.`, href: "/accounting/cash-flow" };
+  }
+  if (metric === "projection") {
+    const workspace = await loadWorkspace();
+    if (workspace.status !== "ok") return { answer: "Data proyeksi kas belum dapat dimuat.", href: "/projection" };
+    const horizonMatch = message.match(/\b(7|14|30)\s*hari\b/);
+    const horizon = horizonMatch ? Number(horizonMatch[1]) as 7 | 14 | 30 : workspace.workspace.settings.horizon;
+    const forecast = getProjection(workspace.workspace.ledger.entries, workspace.workspace.ledger.obligations,
+      workspace.workspace.settings.openingBalance, horizon, workspace.workspace.asOf);
+    if (!forecast.sufficient) return { answer: `Riwayat arus rutin baru ${forecast.historyDays} hari, sedangkan proyeksi membutuhkan sekurangnya 14 hari. Saldo kas tercatat saat ini ${formatRupiah(forecast.opening)}; saya belum akan menebak saldo mendatang.`, href: "/projection" };
+    const cautious = /hati.hati|konservatif|pesimis/i.test(message);
+    const scenario = cautious ? "cautious" : "scheduled";
+    const end = forecast.points.at(-1)!;
+    const low = Math.min(...forecast.points.map((point) => point[scenario]));
+    const crossing = forecast.points.find((point) => point[scenario] < workspace.workspace.settings.threshold);
+    return { answer: `Proyeksi ${horizon} hari dari ${formatDemoDate(workspace.workspace.asOf)} dengan skenario ${cautious ? "hati-hati" : "terjadwal"}: saldo awal ${formatRupiah(forecast.opening)}, perkiraan saldo akhir ${formatRupiah(end[scenario])}, dan titik terendah ${formatRupiah(low)}. ${crossing ? `Saldo diperkirakan melewati batas aman ${formatRupiah(workspace.workspace.settings.threshold)} pada ${crossing.label}.` : `Tidak ada titik di bawah batas aman ${formatRupiah(workspace.workspace.settings.threshold)} dalam proyeksi ini.`} Ini perkiraan dari catatan yang tersedia, bukan kepastian.`, href: "/projection" };
+  }
+  if (metric === "topProduct" || metric === "topCustomer") {
+    const sales = await loadSalesAnalytics(period.start, period.end);
+    if (!sales.ok) return { answer: sales.message, href: "/accounting/sales" };
+    if (metric === "topProduct") {
+      const top = sales.products[0];
+      return { answer: top
+        ? `Pada ${period.label}, produk atau jasa dengan omzet tertinggi adalah ${top.name}: ${formatRupiah(top.revenue)} dari ${top.quantityMilli / 1000} ${top.unit}. Ini peringkat berdasarkan omzet, bukan jumlah unit. Laba kotor item ini ${formatRupiah(top.revenue - top.cogs)}.`
+        : `Belum ada penjualan produk atau jasa pada ${period.label}.`, href: "/accounting/sales" };
+    }
+    const top = sales.customers[0];
+    return { answer: top
+      ? `Pada ${period.label}, pelanggan dengan omzet tertinggi adalah ${top.name}: ${formatRupiah(top.revenue)} dari ${top.documentCount} dokumen penjualan.`
+      : `Belum ada penjualan yang terhubung ke pelanggan pada ${period.label}.`, href: "/accounting/sales" };
+  }
+  if (metric === "dueReceivables" || metric === "duePayables") {
+    const workspace = await loadWorkspace();
+    if (workspace.status !== "ok") return { answer: "Daftar tagihan belum dapat dimuat.", href: "/accounting/credit" };
+    const kind = metric === "dueReceivables" ? "piutang" : "utang";
+    const unpaid = workspace.workspace.ledger.obligations.filter((item) => item.kind === kind && item.amount > item.settled);
+    const overdue = unpaid.filter((item) => item.dueDate < todayInJakarta());
+    const dueSoon = unpaid.filter((item) => item.dueDate >= todayInJakarta() && item.dueInDays <= 7);
+    const outstanding = unpaid.reduce((sum, item) => sum + item.amount - item.settled, 0);
+    return { answer: `Per ${formatDemoDate(todayInJakarta())}, ada ${unpaid.length} ${kind} belum lunas dengan sisa ${formatRupiah(outstanding)}. ${overdue.length} sudah lewat jatuh tempo dan ${dueSoon.length} jatuh tempo dalam 7 hari. ${overdue.length ? `Yang terlambat: ${overdue.slice(0, 3).map((item) => `${item.party} (${formatRupiah(item.amount - item.settled)})`).join(", ")}.` : ""} Buka Tagihan tempo untuk rincian lengkap.`, href: "/accounting/credit" };
+  }
+  if (metric === "lowStock" || (metric === "inventory" && period.end === todayInJakarta())) {
+    const inventory = await loadInventoryValuation();
+    if (!inventory.ok) return { answer: inventory.message, href: "/accounting/inventory/report" };
+    const low = inventory.items.filter((item) => item.qtyMilli <= item.minimumMilli);
+    if (metric === "lowStock") return { answer: low.length
+      ? `Per ${formatDemoDate(inventory.asOf)}, ${low.length} barang berada pada atau di bawah batas stok minimum: ${low.slice(0, 5).map((item) => `${item.name} (${item.qtyMilli / 1000} ${item.unit})`).join(", ")}${low.length > 5 ? ", dan lainnya" : ""}. Periksa stok fisik sebelum memesan ulang.`
+      : `Per ${formatDemoDate(inventory.asOf)}, tidak ada barang pada atau di bawah batas stok minimum yang tercatat.`, href: "/accounting/inventory/report" };
+    const named = inventory.items.filter((item) => item.name.length >= 3
+      && message.toLowerCase().includes(item.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0];
+    if (named) return { answer: `Per ${formatDemoDate(inventory.asOf)}, stok ${named.name} tercatat ${named.qtyMilli / 1000} ${named.unit}, dengan nilai ${formatRupiah(named.value)}. Batas minimum ${named.minimumMilli / 1000} ${named.unit}.`, href: "/accounting/inventory/report" };
+    return { answer: `Per ${formatDemoDate(inventory.asOf)}, ada ${inventory.items.length} barang persediaan dengan nilai total ${formatRupiah(inventory.total)}; ${inventory.lowStockCount} berada pada atau di bawah batas minimum. Sebutkan nama produk jika ingin jumlah stok barang tertentu.`, href: "/accounting/inventory/report" };
+  }
+  const report = await loadFinancialStatements(period.end);
   if (!report.ok) return { answer: report.message, href: "/accounting/statements" };
-  const date = formatDemoDate(report.dates.asOf);
+  const needsPeriod = ["profit", "profitCash", "overview", "revenue", "grossProfit", "expenses", "topExpense", "cogs"].includes(metric);
+  const priorDay = new Date(`${period.start}T00:00:00Z`);
+  priorDay.setUTCDate(priorDay.getUTCDate() - 1);
+  const before = !needsPeriod || period.start.endsWith("-01-01") ? null
+    : await loadFinancialStatements(priorDay.toISOString().slice(0, 10));
+  if (before && !before.ok) return { answer: before.message, href: "/accounting/statements" };
+  const date = formatDemoDate(period.end);
   const income = report.statements.income;
   const position = report.statements.position;
+  if (metric === "topExpense") {
+    const previous = new Map(before?.statements.income.expenses.map((row) => [row.code, row.current]) ?? []);
+    const expense = income.expenses.map((row) => ({ name: row.name,
+      amount: row.current - (previous.get(row.code) ?? 0) })).sort((a, b) => b.amount - a.amount)[0];
+    return { answer: expense && expense.amount > 0
+      ? `Beban usaha terbesar pada ${period.label} adalah ${expense.name}: ${formatRupiah(expense.amount)}. Lihat laporan laba rugi untuk akun beban lainnya.`
+      : `Belum ada beban usaha yang tercatat pada ${period.label}.`, href: "/accounting/statements" };
+  }
+  const delta = (current: number, previous: number | undefined) => current - (previous ?? 0);
   const amounts: Record<string, number> = {
-    profit: income.netProfit.current,
-    revenue: income.totalRevenue.current,
-    expenses: income.totalExpenses.current,
-    cogs: income.totalCogs.current,
+    profit: delta(income.netProfit.current, before?.statements.income.netProfit.current),
+    revenue: delta(income.totalRevenue.current, before?.statements.income.totalRevenue.current),
+    grossProfit: delta(income.grossProfit.current, before?.statements.income.grossProfit.current),
+    expenses: delta(income.totalExpenses.current, before?.statements.income.totalExpenses.current),
+    cogs: delta(income.totalCogs.current, before?.statements.income.totalCogs.current),
     cash: report.notes.cashTotal.current,
     receivables: report.notes.receivablesTotal.current,
     payables: report.notes.payablesTotal.current,
@@ -158,16 +226,37 @@ async function financialAnswer(metric: string, message: string) {
     equity: position.totalEquity.current,
   };
   if (metric === "profitCash") return {
-    answer: `Sampai ${date}, laba atau rugi tahun berjalan ${formatRupiah(amounts.profit)}, sedangkan saldo kas dan bank ${formatRupiah(amounts.cash)}. Keduanya berbeda karena transaksi tempo, persediaan, dan transaksi nonkas memengaruhi laporan dengan cara berbeda. Angka ini dihitung dari jurnal Arus.`,
+    answer: `Pada ${period.label} sampai ${date}, laba bersih ${formatRupiah(amounts.profit)}, sedangkan saldo kas dan bank per ${date} ${formatRupiah(amounts.cash)}. Laba adalah hasil pendapatan dikurangi HPP dan beban; kas adalah saldo uang. Transaksi tempo, persediaan, dan transaksi nonkas dapat membuat keduanya berbeda.`,
     href: "/accounting/statements",
   };
+  if (metric === "profit" || metric === "overview") {
+    const verdict = amounts.revenue === 0 && amounts.cogs === 0 && amounts.expenses === 0
+      ? "Belum ada pendapatan atau biaya yang dibukukan pada periode ini, jadi hasil usaha belum dapat dinilai."
+      : amounts.profit > 0 ? "Usaha mencatat laba."
+        : amounts.profit < 0 ? "Usaha mencatat rugi."
+          : "Hasil usaha impas.";
+    const wantsExplanation = /\b(?:kenapa|mengapa|sebab|penyebab|saran|apa yang harus|bagaimana memperbaiki)\b/i.test(message);
+    const explanation = wantsExplanation && amounts.profit < 0
+      ? `Secara hitungan, HPP dan beban berjumlah ${formatRupiah(amounts.cogs + amounts.expenses)}, lebih besar dari pendapatan. Periksa rincian penjualan, HPP, dan beban pada laporan sebelum mengambil keputusan.`
+      : "";
+    const advice = /\b(?:saran|rekomendasi|prioritas|harus dilakukan|harus lakukan|perbaiki)\b/i.test(message)
+      ? amounts.revenue === 0 && amounts.cogs === 0 && amounts.expenses === 0
+        ? "Mulai dengan melengkapi transaksi agar evaluasi usaha punya dasar."
+        : amounts.profit < 0 ? "Mulai dari rincian HPP dan beban terbesar, lalu cocokkan dengan harga jual dan volume penjualan."
+          : amounts.payables > amounts.cash ? "Periksa jadwal utang karena saldo kas sekarang lebih kecil daripada total utang tercatat."
+            : amounts.receivables > amounts.cash ? "Tinjau penagihan piutang agar laba yang tercatat berubah menjadi kas."
+              : "Pertahankan pencatatan rutin dan pantau margin serta arus kas tiap periode."
+      : "";
+    return { answer: `Pada ${period.label} sampai ${date}, ${verdict} Pendapatan ${formatRupiah(amounts.revenue)}, HPP ${formatRupiah(amounts.cogs)}, dan beban usaha ${formatRupiah(amounts.expenses)}; hasil bersih ${formatRupiah(amounts.profit)}. ${metric === "overview" ? `Saldo kas dan bank ${formatRupiah(amounts.cash)}, piutang ${formatRupiah(amounts.receivables)}, dan utang ${formatRupiah(amounts.payables)} per ${date}.` : ""} ${explanation} ${advice} Angka berasal dari jurnal Arus; transaksi yang belum dicatat belum termasuk.`, href: "/accounting/statements" };
+  }
   const labels: Record<string, string> = {
-    profit: "laba atau rugi tahun berjalan", revenue: "pendapatan tahun berjalan",
-    expenses: "beban usaha tahun berjalan", cogs: "HPP tahun berjalan",
+    revenue: "pendapatan", grossProfit: "laba kotor",
+    expenses: "beban usaha", cogs: "HPP",
     cash: "kas dan bank", receivables: "piutang usaha",
     payables: "utang usaha", inventory: "persediaan", assets: "aset", equity: "ekuitas",
   };
-  return { answer: `Per ${date}, ${labels[metric]} tercatat ${formatRupiah(amounts[metric])}. Angka ini berasal dari jurnal yang dibukukan di Arus. Buka laporan untuk melihat rinciannya.`,
+  const periodMetric = ["revenue", "grossProfit", "expenses", "cogs"].includes(metric);
+  return { answer: `${periodMetric ? `Pada ${period.label} sampai ${date}` : `Per ${date}`}, ${labels[metric]} tercatat ${formatRupiah(amounts[metric])}. Angka ini berasal dari jurnal yang dibukukan di Arus. Buka laporan untuk melihat rinciannya.`,
     href: "/accounting/statements" };
 }
 
@@ -190,7 +279,7 @@ async function askGemini(question: string, prefs: AssistantPreferences, previous
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `Anda adalah asisten umum untuk pembukuan dan pengelolaan UMKM. Jawab pertanyaan pengguna secara langsung dalam bahasa Indonesia yang ${tone}, maksimal 140 kata. Berikan contoh yang relevan dengan jenis usaha ${kind} secara umum bila membantu. ${previousQuestion ? `Pertanyaan umum sebelumnya: ${previousQuestion}.` : ""} Pertanyaan saat ini: ${question}. Jika topik di luar UMKM, pembukuan, atau penggunaan aplikasi bisnis, arahkan secara singkat ke cakupan tersebut. Jangan mengaku membaca data pengguna, jangan mengarang angka atau fitur aplikasi, dan jangan memberi nasihat pajak atau keputusan keuangan pribadi.` }] }],
+        contents: [{ role: "user", parts: [{ text: `Anda adalah asisten Tanya Arus. Jawab pertanyaan umum pengguna secara langsung dalam bahasa Indonesia yang ${tone}, maksimal 140 kata. Jika pertanyaan terkait usaha, berikan contoh yang relevan dengan ${kind} bila membantu. ${previousQuestion ? `Pertanyaan umum sebelumnya: ${previousQuestion}.` : ""} Pertanyaan saat ini: ${question}. Anda tidak menerima data akun pengguna. Jangan mengaku membaca transaksi atau laporan, jangan mengarang angka atau fitur aplikasi. Untuk nasihat hukum, pajak, kesehatan, atau investasi, berikan informasi umum dan jelaskan bila perlu pemeriksaan ahli.` }] }],
         generationConfig: { maxOutputTokens: 450, temperature: 0.4 },
       }),
       signal: AbortSignal.timeout(12000), cache: "no-store",
@@ -204,16 +293,21 @@ async function askGemini(question: string, prefs: AssistantPreferences, previous
 export async function POST(request: Request) {
   const context = await ownerContext();
   if (context.status !== "ok") return reply({ message: "Masuk untuk menggunakan asisten." }, 403);
-  let body: { message?: unknown; previousTopic?: unknown; previousGeneralQuestion?: unknown };
+  let body: { message?: unknown; previousTopic?: unknown; previousGeneralQuestion?: unknown; previousAccountQuestion?: unknown };
   try { body = await request.json(); } catch { return reply({ message: "Pesan tidak valid." }, 400); }
   if (typeof body.message !== "string" || !body.message.trim() || body.message.length > 240)
     return reply({ message: "Tulis pertanyaan hingga 240 karakter." }, 400);
   const message = body.message.trim();
-  const metric = financialMetric(message);
+  const followup = /^(?:kalau|bagaimana dengan|dan|untuk|bulan|tahun|minggu|hari|kemarin|sekarang|lebih detail|rinci|bandingkan)\b/i.test(message);
+  const previousAccountQuestion = typeof body.previousAccountQuestion === "string"
+    && accountQuestionIds.some((id) => id === body.previousAccountQuestion)
+    ? body.previousAccountQuestion as AccountQuestion : null;
+  const metric = accountQuestion(message)
+    ?? (followup && previousAccountQuestion ? accountQuestion(`berapa ${message}`) ?? previousAccountQuestion : null);
   if (metric) {
     if (context.role !== "owner") return reply({ answer: "Angka laporan keuangan hanya dapat dibuka oleh pemilik usaha. Saya bisa membantu menjelaskan cara menggunakan Kasir atau Input stok.", source: "arus" });
     const result = await financialAnswer(metric, message);
-    return reply({ ...result, source: "arus" });
+    return reply({ ...result, accountQuestion: metric, source: "arus" });
   }
   const topicId = pickTopic(message, body.previousTopic);
   const topic = topicId ? topics[topicId] : null;
@@ -227,7 +321,7 @@ export async function POST(request: Request) {
   });
   const safeQuestion = isGeneralQuestionSafe(message);
   if (!safeQuestion && !topic) return reply({
-    answer: "Agar data pribadi dan usaha tetap aman, tulis pertanyaan secara umum tanpa nama, nominal, nomor, atau rincian transaksi. Contoh: ‘Bagaimana menentukan harga jual makanan?’",
+    answer: "Saya belum dapat memastikan jawaban untuk pertanyaan ini dari data akun. Pertanyaan umum dapat ditulis ulang tanpa nama, nominal, nomor, atau rincian pribadi agar bisa saya bantu lewat Gemini. Untuk angka usaha, coba tanyakan laba, omzet, biaya, kas, stok, utang, piutang, produk terlaris, atau tagihan jatuh tempo beserta periodenya.",
     source: "arus",
   });
   const prefs = await loadPreferences(context);

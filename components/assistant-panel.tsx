@@ -16,7 +16,7 @@ type ChatMessage = {
   source?: "arus" | "gemini";
 };
 type ChatResult = { answer?: string; message?: string; href?: string; topic?: string;
-  generalQuestion?: string; source?: "arus" | "gemini" };
+  generalQuestion?: string; accountQuestion?: string; source?: "arus" | "gemini" };
 
 export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
   const [open, setOpen] = useState(false);
@@ -31,6 +31,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
   }]);
   const [lastTopic, setLastTopic] = useState<string | null>(null);
   const [lastGeneralQuestion, setLastGeneralQuestion] = useState<string | null>(null);
+  const [lastAccountQuestion, setLastAccountQuestion] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -69,7 +70,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
       const response = await fetch("/api/assistant/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed, previousTopic: lastTopic,
-          previousGeneralQuestion: lastGeneralQuestion }),
+          previousGeneralQuestion: lastGeneralQuestion, previousAccountQuestion: lastAccountQuestion }),
       });
       const result = await response.json() as ChatResult;
       if (!response.ok || !result.answer) throw new Error(result.message ?? "Asisten belum dapat menjawab.");
@@ -80,6 +81,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
       if (result.topic) setLastTopic(result.topic);
       else if (result.generalQuestion) setLastTopic(null);
       setLastGeneralQuestion(result.generalQuestion ?? null);
+      setLastAccountQuestion(result.accountQuestion ?? null);
     } catch (error) {
       setMessages((old) => [...old, {
         id: idRef.current++, role: "assistant",
@@ -114,7 +116,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
   }
 
   const suggestions = role === "owner"
-    ? ["Bagaimana mencatat penjualan tempo?", "Berapa kas saat ini?", "Apa bedanya laba dan kas?"]
+    ? ["Usaha ini untung atau tidak bulan ini?", "Produk apa yang terlaris?", "Ada piutang yang terlambat?"]
     : ["Bagaimana memakai kasir?", "Bagaimana input stok?", "Apa arti HPP?"];
 
   return <>
@@ -171,7 +173,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
               className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary" />
             <button type="submit" disabled={busy || !message.trim()} className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground disabled:opacity-50" aria-label="Kirim pertanyaan"><ArrowUp size={18} /></button>
           </form>
-          <p className="mt-2 text-[11px] leading-4 text-muted-foreground">Pertanyaan umum dapat dikirim ke Gemini Free Tier. Jangan tulis nama, nominal, nomor kontak, atau rincian usaha pribadi. <a href="https://aistudio.google.com/docs/terms#data-use-unpaid" target="_blank" rel="noreferrer" className="underline">Ketentuan data</a>.</p>
+          <p className="mt-2 text-[11px] leading-4 text-muted-foreground">Pertanyaan tentang laporan dijawab dari data akun di Arus. Pertanyaan umum dapat dikirim ke Gemini Free Tier; jangan sertakan data pribadi atau rahasia untuk pertanyaan umum. <a href="https://aistudio.google.com/docs/terms#data-use-unpaid" target="_blank" rel="noreferrer" className="underline">Ketentuan data</a>.</p>
         </div>
       </>}
     </section>}
