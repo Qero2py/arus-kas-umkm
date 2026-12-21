@@ -131,7 +131,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
           <input type="text" required minLength={2} maxLength={24} value={draftPrefs.display_name}
             onChange={(event) => setDraftPrefs((old) => ({ ...old, display_name: event.target.value }))}
             className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3" /></label>
-        <label className="block text-sm font-medium">Gaya jawaban
+        <label className="block text-sm font-medium">Gaya penjelasan AI
           <select value={draftPrefs.tone} onChange={(event) => setDraftPrefs((old) => ({ ...old, tone: event.target.value as AssistantPreferences["tone"] }))}
             className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3">
             <option value="friendly">Ramah dan mudah dipahami</option><option value="concise">Singkat dan langsung</option><option value="formal">Formal</option>
@@ -141,6 +141,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
             className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3">
             <option value="general">UMKM umum</option><option value="retail">Toko atau ritel</option><option value="food">Kuliner</option><option value="service">Jasa</option>
           </select></label>
+        <p className="text-xs leading-5 text-muted-foreground">Nama tampil pada asisten. Gaya dan jenis usaha dipakai untuk contoh umum dari Gemini; angka laporan tetap dijawab langsung dari Arus.</p>
         {settingsError && <p role="alert" className="text-sm text-destructive">{settingsError}</p>}
         <button type="submit" disabled={saving} className="min-h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{saving ? "Menyimpan…" : "Simpan pengaturan"}</button>
       </form> : <>
