@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { PageHeading } from "@/components/page-heading";
 import { AccountingEquation } from "@/components/accounting-equation";
+import { AccountingExplainer } from "@/components/accounting-explainer";
 import { ACCOUNTING_NOTE_POLICIES } from "@/lib/accounting-notes";
 import { formatDemoDate } from "@/lib/demo-calculations";
 import { formatRupiah } from "@/lib/format";
@@ -80,6 +81,7 @@ async function Content({ searchParams }: { searchParams: Filters }) {
         className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 text-sm font-semibold text-primary hover:border-primary">Unduh Excel</a>
     </div>
     <AccountingEquation assets={position.totalAssets.current} liabilities={position.totalLiabilities.current} equity={position.totalEquity.current} />
+    {process.env.GEMINI_API_KEY && <AccountingExplainer />}
     <div className="grid gap-5 xl:grid-cols-2">
       <ReportTable title="Laporan laba rugi"
         currentLabel={`${formatDemoDate(dates.currentStart)}–${formatDemoDate(dates.asOf)}`}
