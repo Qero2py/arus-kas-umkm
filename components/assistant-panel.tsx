@@ -13,10 +13,9 @@ type ChatMessage = {
   role: "assistant" | "user";
   text: string;
   href?: string;
-  source?: "arus" | "gemini";
 };
 type ChatResult = { answer?: string; message?: string; href?: string; topic?: string;
-  generalQuestion?: string; accountQuestion?: string; source?: "arus" | "gemini" };
+  generalQuestion?: string; accountQuestion?: string };
 
 export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
   const [open, setOpen] = useState(false);
@@ -76,7 +75,7 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
       if (!response.ok || !result.answer) throw new Error(result.message ?? "Asisten belum dapat menjawab.");
       setMessages((old) => [...old, {
         id: idRef.current++, role: "assistant", text: result.answer!,
-        href: result.href, source: result.source,
+        href: result.href,
       }]);
       if (result.topic) setLastTopic(result.topic);
       else if (result.generalQuestion) setLastTopic(null);
@@ -157,8 +156,6 @@ export function AssistantPanel({ role }: { role: "owner" | "manager" }) {
             <div className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 ${entry.role === "user" ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm border border-border bg-card text-foreground shadow-sm"}`}>
               <p className="whitespace-pre-wrap">{entry.text}</p>
               {entry.href && <Link href={entry.href} onClick={() => setOpen(false)} className="mt-2 inline-flex items-center gap-1 font-semibold text-primary underline">Buka halaman terkait <ChevronRight size={15} /></Link>}
-              {entry.source === "gemini" && <p className="mt-2 text-[11px] text-muted-foreground">Penjelasan umum dari Gemini</p>}
-              {entry.source === "arus" && <p className="mt-2 text-[11px] text-muted-foreground">Panduan atau perhitungan Arus</p>}
             </div>
           </div>)}
           {busy && <p role="status" className="text-xs text-muted-foreground">{prefs.display_name} sedang menyiapkan jawaban…</p>}

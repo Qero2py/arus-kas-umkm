@@ -13,6 +13,8 @@ export function accountQuestion(message: string): AccountQuestion | null {
   const text = message.trim().toLowerCase().normalize("NFKC");
   const own = owned.test(text);
   if (conceptual.test(text) && !own && !/\bberapa\b/.test(text)) return null;
+  if (/\b(?:stok|persediaan|barang)\b.*\b(?:perlu|harus|wajib)\s+dibeli\b|\b(?:stok|persediaan|barang)\b.*\b(?:restok|beli lagi|menipis|habis|minimum|rendah)\b|\b(?:restok|beli lagi)\b.*\b(?:stok|persediaan|barang)\b/.test(text)) return "lowStock";
+  if (/^(?:tolong\s+)?(?:cek|periksa|lihat|tampilkan)\s+(?:stok|persediaan)\b|\bberitahu\s+(?:aku|saya|kami)?\s*(?:jumlah\s+)?(?:stok|persediaan)\b/.test(text)) return "inventory";
   if (!own && !quantitative.test(text) && !/\b(?:untung|rugi|laba|omzet|piutang|utang|kas|stok)\b.*\b(?:ku|kami)\b/.test(text)) return null;
 
   if (/\b(?:proyeksi|perkiraan)\b.*\b(?:kas|saldo|uang|usaha)\b|\b(?:kas|saldo)\b.*\b(?:proyeksi|perkiraan|ke depan|aman)\b/.test(text)) return "projection";

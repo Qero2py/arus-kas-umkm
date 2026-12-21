@@ -9,6 +9,8 @@ test("natural questions about the signed-in business use account data", () => {
   assert.equal(accountQuestion("Ada piutang yang terlambat?"), "dueReceivables");
   assert.equal(accountQuestion("Produk apa yang terlaris?"), "topProduct");
   assert.equal(accountQuestion("Apakah stok sudah menipis?"), "lowStock");
+  assert.equal(accountQuestion("beritahu aku stok yang perlu dibeli"), "lowStock");
+  assert.equal(accountQuestion("cek stok"), "inventory");
   assert.equal(accountQuestion("Bagaimana kondisi keuangan usaha saya?"), "overview");
   assert.equal(accountQuestion("Apa saran untuk usaha saya?"), "overview");
   assert.equal(accountQuestion("Bagaimana proyeksi kas 14 hari?"), "projection");

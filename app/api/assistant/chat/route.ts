@@ -1,6 +1,7 @@
 import { formatDemoDate, getProjection } from "@/lib/demo-calculations";
 import { formatRupiah } from "@/lib/format";
-import { isGeneralQuestionSafe } from "@/lib/assistant-general-question";
+import { formatQuantity } from "@/lib/inventory";
+import { prepareGeneralQuestion } from "@/lib/assistant-general-question";
 import { accountPeriod, accountQuestion, type AccountQuestion } from "@/lib/assistant-intent";
 import {
   DEFAULT_ASSISTANT_PREFERENCES,
@@ -115,7 +116,7 @@ function pickTopic(message: string, previousTopic: unknown): TopicId | null {
 }
 
 function isProcedure(message: string) {
-  return /mencatat|catat|input|membuat|buat|di mana|kemana|buka|cetak|simpan|bayar|menggunakan|pakai|menu|fitur arus|di aplikasi/i.test(message);
+  return /mencatat|catat|input|di mana|kemana|buka|cetak|simpan|menu|fitur arus|di aplikasi|struk|invoice|jurnal|buku besar/i.test(message);
 }
 
 async function financialAnswer(metric: AccountQuestion, message: string) {
@@ -185,12 +186,15 @@ async function financialAnswer(metric: AccountQuestion, message: string) {
     if (!inventory.ok) return { answer: inventory.message, href: "/accounting/inventory/report" };
     const low = inventory.items.filter((item) => item.qtyMilli <= item.minimumMilli);
     if (metric === "lowStock") return { answer: low.length
-      ? `Per ${formatDemoDate(inventory.asOf)}, ${low.length} barang berada pada atau di bawah batas stok minimum: ${low.slice(0, 5).map((item) => `${item.name} (${item.qtyMilli / 1000} ${item.unit})`).join(", ")}${low.length > 5 ? ", dan lainnya" : ""}. Periksa stok fisik sebelum memesan ulang.`
+      ? `Per ${formatDemoDate(inventory.asOf)}, ${low.length} barang perlu ditinjau untuk pembelian karena stoknya pada atau di bawah batas minimum: ${low.slice(0, 5).map((item) => {
+        const shortfall = item.minimumMilli - item.qtyMilli;
+        return `${item.name}: sisa ${formatQuantity(item.qtyMilli)} ${item.unit}, minimum ${formatQuantity(item.minimumMilli)} ${item.unit}${shortfall > 0 ? `, kekurangan minimal ${formatQuantity(shortfall)} ${item.unit}` : ", tepat di batas minimum"}`;
+      }).join("; ")}${low.length > 5 ? "; dan barang lainnya" : ""}. Jumlah pembelian di atas batas minimum bergantung target stok dan perkiraan penjualan. Periksa stok fisik sebelum memesan.`
       : `Per ${formatDemoDate(inventory.asOf)}, tidak ada barang pada atau di bawah batas stok minimum yang tercatat.`, href: "/accounting/inventory/report" };
     const named = inventory.items.filter((item) => item.name.length >= 3
       && message.toLowerCase().includes(item.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0];
-    if (named) return { answer: `Per ${formatDemoDate(inventory.asOf)}, stok ${named.name} tercatat ${named.qtyMilli / 1000} ${named.unit}, dengan nilai ${formatRupiah(named.value)}. Batas minimum ${named.minimumMilli / 1000} ${named.unit}.`, href: "/accounting/inventory/report" };
-    return { answer: `Per ${formatDemoDate(inventory.asOf)}, ada ${inventory.items.length} barang persediaan dengan nilai total ${formatRupiah(inventory.total)}; ${inventory.lowStockCount} berada pada atau di bawah batas minimum. Sebutkan nama produk jika ingin jumlah stok barang tertentu.`, href: "/accounting/inventory/report" };
+    if (named) return { answer: `Per ${formatDemoDate(inventory.asOf)}, stok ${named.name} tercatat ${formatQuantity(named.qtyMilli)} ${named.unit}, dengan nilai ${formatRupiah(named.value)}. Batas minimum ${formatQuantity(named.minimumMilli)} ${named.unit}.`, href: "/accounting/inventory/report" };
+    return { answer: `Per ${formatDemoDate(inventory.asOf)}, ada ${inventory.items.length} barang persediaan dengan nilai total ${formatRupiah(inventory.total)}; ${inventory.lowStockCount} berada pada atau di bawah batas minimum${low.length ? `, termasuk ${low.slice(0, 3).map((item) => item.name).join(", ")}` : ""}. Sebutkan nama produk jika ingin jumlah stok barang tertentu.`, href: "/accounting/inventory/report" };
   }
   const report = await loadFinancialStatements(period.end);
   if (!report.ok) return { answer: report.message, href: "/accounting/statements" };
@@ -319,16 +323,16 @@ export async function POST(request: Request) {
       : `Menu ${topic.label} hanya dapat dibuka oleh pemilik usaha. Saya tetap bisa menjelaskan konsepnya secara umum.`,
     href, topic: topicId, source: "arus",
   });
-  const safeQuestion = isGeneralQuestionSafe(message);
-  if (!safeQuestion && !topic) return reply({
+  const generalQuestion = prepareGeneralQuestion(message);
+  if (!generalQuestion && !topic) return reply({
     answer: "Saya belum dapat memastikan jawaban untuk pertanyaan ini dari data akun. Pertanyaan umum dapat ditulis ulang tanpa nama, nominal, nomor, atau rincian pribadi agar bisa saya bantu lewat Gemini. Untuk angka usaha, coba tanyakan laba, omzet, biaya, kas, stok, utang, piutang, produk terlaris, atau tagihan jatuh tempo beserta periodenya.",
     source: "arus",
   });
   const prefs = await loadPreferences(context);
   const previousQuestion = typeof body.previousGeneralQuestion === "string"
-    && isGeneralQuestionSafe(body.previousGeneralQuestion) ? body.previousGeneralQuestion : null;
-  const question = safeQuestion ? message : topic!.question;
-  const answer = await askGemini(question, prefs, safeQuestion ? previousQuestion : null);
+    ? prepareGeneralQuestion(body.previousGeneralQuestion) : null;
+  const question = generalQuestion ?? topic!.question;
+  const answer = await askGemini(question, prefs, generalQuestion ? previousQuestion : null);
   if (!answer && !topic) return reply({
     answer: "Gemini sedang belum dapat menjawab pertanyaan umum. Coba lagi nanti atau tanyakan fitur Arus yang ingin digunakan.",
     source: "arus",
@@ -337,7 +341,7 @@ export async function POST(request: Request) {
     answer: answer ?? topic!.fallback,
     href,
     topic: topicId,
-    generalQuestion: answer && safeQuestion ? message : undefined,
+    generalQuestion: answer && generalQuestion ? generalQuestion : undefined,
     source: answer ? "gemini" : "arus",
   });
 }
