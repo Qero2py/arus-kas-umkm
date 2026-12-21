@@ -1,5 +1,6 @@
 import { formatDemoDate } from "@/lib/demo-calculations";
 import { formatRupiah } from "@/lib/format";
+import { isGeneralQuestionSafe } from "@/lib/assistant-general-question";
 import {
   DEFAULT_ASSISTANT_PREFERENCES,
   type AssistantPreferences,
@@ -107,15 +108,20 @@ function pickTopic(message: string, previousTopic: unknown): TopicId | null {
 }
 
 function isProcedure(message: string) {
-  return /bagaimana|gimana|cara|mencatat|catat|input|membuat|buat|di mana|kemana|buka|cetak|simpan|bayar/i.test(message);
+  return /mencatat|catat|input|membuat|buat|di mana|kemana|buka|cetak|simpan|bayar|menggunakan|pakai|menu|fitur arus|di aplikasi/i.test(message);
 }
 
 function financialMetric(message: string) {
   const normalized = message.toLowerCase().normalize("NFKC");
-  if (!/berapa|jumlah|total|saldo|kondisi usaha|usaha saya|bisnis saya|periode ini|saat ini/.test(normalized)) return null;
+  if (/apa (?:itu|arti|yang dimaksud)|jelaskan|perbedaan|beda apa/.test(normalized)
+      && !/berapa|usaha saya|bisnis saya|saat ini|periode ini/.test(normalized)) return null;
+  if (!/berapa|jumlah|total|kondisi usaha|usaha saya|bisnis saya|periode ini|saat ini|saldo .*sekarang/.test(normalized)) return null;
   if (/omzet|penjualan/.test(normalized)) return "sales";
   if (/laba|rugi|untung/.test(normalized) && /kas|bank/.test(normalized)) return "profitCash";
   if (/laba|rugi|untung/.test(normalized)) return "profit";
+  if (/pendapatan/.test(normalized)) return "revenue";
+  if (/beban|biaya/.test(normalized)) return "expenses";
+  if (/hpp|harga pokok/.test(normalized)) return "cogs";
   if (/piutang/.test(normalized)) return "receivables";
   if (/utang|liabilitas/.test(normalized)) return "payables";
   if (/kas|bank/.test(normalized)) return "cash";
@@ -141,6 +147,9 @@ async function financialAnswer(metric: string, message: string) {
   const position = report.statements.position;
   const amounts: Record<string, number> = {
     profit: income.netProfit.current,
+    revenue: income.totalRevenue.current,
+    expenses: income.totalExpenses.current,
+    cogs: income.totalCogs.current,
     cash: report.notes.cashTotal.current,
     receivables: report.notes.receivablesTotal.current,
     payables: report.notes.payablesTotal.current,
@@ -153,7 +162,9 @@ async function financialAnswer(metric: string, message: string) {
     href: "/accounting/statements",
   };
   const labels: Record<string, string> = {
-    profit: "laba atau rugi tahun berjalan", cash: "kas dan bank", receivables: "piutang usaha",
+    profit: "laba atau rugi tahun berjalan", revenue: "pendapatan tahun berjalan",
+    expenses: "beban usaha tahun berjalan", cogs: "HPP tahun berjalan",
+    cash: "kas dan bank", receivables: "piutang usaha",
     payables: "utang usaha", inventory: "persediaan", assets: "aset", equity: "ekuitas",
   };
   return { answer: `Per ${date}, ${labels[metric]} tercatat ${formatRupiah(amounts[metric])}. Angka ini berasal dari jurnal yang dibukukan di Arus. Buka laporan untuk melihat rinciannya.`,
@@ -167,18 +178,19 @@ async function loadPreferences(context: Extract<Awaited<ReturnType<typeof ownerC
   return (result.error ? null : result.data) as AssistantPreferences | null ?? DEFAULT_ASSISTANT_PREFERENCES;
 }
 
-async function askGemini(topic: typeof topics[TopicId], prefs: AssistantPreferences, example: boolean) {
+async function askGemini(question: string, prefs: AssistantPreferences, previousQuestion: string | null) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
   const tone = { friendly: "hangat dan mudah dipahami", concise: "ringkas dan langsung", formal: "sopan dan formal" }[prefs.tone];
   const kind = { general: "UMKM umum", retail: "toko atau ritel", food: "usaha kuliner", service: "usaha jasa" }[prefs.business_kind];
   try {
-    // The prompt contains only approved concepts and enums, never user text or business records.
+    // General free-form questions pass a conservative private-data check first.
+    // The server never adds account records or business figures to this prompt.
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `Anda membantu pengguna aplikasi pembukuan UMKM. ${topic.question} Jawab dalam bahasa Indonesia yang ${tone}, maksimal 120 kata. ${example ? "Berikan contoh sederhana tanpa angka." : "Beri satu contoh singkat tanpa angka."} Gunakan konteks jenis usaha ${kind} secara umum. Jangan mengaku membaca data pengguna, jangan menyebut angka atau nama usaha, dan jangan memberi nasihat pajak atau keputusan keuangan pribadi.` }] }],
+        contents: [{ role: "user", parts: [{ text: `Anda adalah asisten umum untuk pembukuan dan pengelolaan UMKM. Jawab pertanyaan pengguna secara langsung dalam bahasa Indonesia yang ${tone}, maksimal 140 kata. Berikan contoh yang relevan dengan jenis usaha ${kind} secara umum bila membantu. ${previousQuestion ? `Pertanyaan umum sebelumnya: ${previousQuestion}.` : ""} Pertanyaan saat ini: ${question}. Jika topik di luar UMKM, pembukuan, atau penggunaan aplikasi bisnis, arahkan secara singkat ke cakupan tersebut. Jangan mengaku membaca data pengguna, jangan mengarang angka atau fitur aplikasi, dan jangan memberi nasihat pajak atau keputusan keuangan pribadi.` }] }],
         generationConfig: { maxOutputTokens: 450, temperature: 0.4 },
       }),
       signal: AbortSignal.timeout(12000), cache: "no-store",
@@ -192,7 +204,7 @@ async function askGemini(topic: typeof topics[TopicId], prefs: AssistantPreferen
 export async function POST(request: Request) {
   const context = await ownerContext();
   if (context.status !== "ok") return reply({ message: "Masuk untuk menggunakan asisten." }, 403);
-  let body: { message?: unknown; previousTopic?: unknown };
+  let body: { message?: unknown; previousTopic?: unknown; previousGeneralQuestion?: unknown };
   try { body = await request.json(); } catch { return reply({ message: "Pesan tidak valid." }, 400); }
   if (typeof body.message !== "string" || !body.message.trim() || body.message.length > 240)
     return reply({ message: "Tulis pertanyaan hingga 240 karakter." }, 400);
@@ -204,25 +216,34 @@ export async function POST(request: Request) {
     return reply({ ...result, source: "arus" });
   }
   const topicId = pickTopic(message, body.previousTopic);
-  if (!topicId) return reply({
-    answer: "Saya bisa membantu menjelaskan pembukuan, menunjukkan menu, dan membacakan ringkasan laporan bagi pemilik. Coba tanya tentang kasir, stok, piutang, laba, atau neraca.",
-    source: "arus",
-  });
-  const topic = topics[topicId];
-  const href = context.role === "owner" ? topic.href
+  const topic = topicId ? topics[topicId] : null;
+  const href = context.role === "owner" ? topic?.href
     : topicId === "cashier" ? "/cashier"
       : topicId === "inventory" ? "/staff-stock" : undefined;
-  if (isProcedure(message)) return reply({
+  if (topic && isProcedure(message)) return reply({
     answer: href ? topic.fallback
       : `Menu ${topic.label} hanya dapat dibuka oleh pemilik usaha. Saya tetap bisa menjelaskan konsepnya secara umum.`,
     href, topic: topicId, source: "arus",
   });
+  const safeQuestion = isGeneralQuestionSafe(message);
+  if (!safeQuestion && !topic) return reply({
+    answer: "Agar data pribadi dan usaha tetap aman, tulis pertanyaan secara umum tanpa nama, nominal, nomor, atau rincian transaksi. Contoh: ‘Bagaimana menentukan harga jual makanan?’",
+    source: "arus",
+  });
   const prefs = await loadPreferences(context);
-  const answer = await askGemini(topic, prefs, /contoh/i.test(message));
+  const previousQuestion = typeof body.previousGeneralQuestion === "string"
+    && isGeneralQuestionSafe(body.previousGeneralQuestion) ? body.previousGeneralQuestion : null;
+  const question = safeQuestion ? message : topic!.question;
+  const answer = await askGemini(question, prefs, safeQuestion ? previousQuestion : null);
+  if (!answer && !topic) return reply({
+    answer: "Gemini sedang belum dapat menjawab pertanyaan umum. Coba lagi nanti atau tanyakan fitur Arus yang ingin digunakan.",
+    source: "arus",
+  });
   return reply({
-    answer: answer ?? topic.fallback,
+    answer: answer ?? topic!.fallback,
     href,
     topic: topicId,
+    generalQuestion: answer && safeQuestion ? message : undefined,
     source: answer ? "gemini" : "arus",
   });
 }
