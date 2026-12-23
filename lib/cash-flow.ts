@@ -19,6 +19,24 @@ function checkedSum(left: number, right: number) {
   return value;
 }
 
+export function internalTransferJournalIds(movements: readonly CashMovement[]) {
+  const journalCash = new Map<string, { incoming: number; outgoing: number }>();
+  for (const item of movements) {
+    if (!item.journalId) continue;
+    const sums = journalCash.get(item.journalId) ?? { incoming: 0, outgoing: 0 };
+    if (item.type === "in") sums.incoming = checkedSum(sums.incoming, item.amount);
+    else sums.outgoing = checkedSum(sums.outgoing, item.amount);
+    journalCash.set(item.journalId, sums);
+  }
+  return new Set([...journalCash].filter(([, sums]) => sums.incoming > 0 && sums.incoming === sums.outgoing).map(([id]) => id));
+}
+
+export function externalCashMovements<T extends CashMovement>(movements: readonly T[]): T[] {
+  const internalJournals = internalTransferJournalIds(movements);
+  return movements.filter((item) => item.category !== "cash_transfer" && item.category !== "cash transfer"
+    && !(item.journalId && internalJournals.has(item.journalId)));
+}
+
 export function buildCashFlow(openingBalance: number, movements: readonly CashMovement[], start: string, end: string) {
   if (!Number.isSafeInteger(openingBalance) || start > end) throw new Error("Periode arus kas tidak valid.");
   let opening = openingBalance;
@@ -27,15 +45,7 @@ export function buildCashFlow(openingBalance: number, movements: readonly CashMo
   let transfersIn = 0;
   let transfersOut = 0;
   const groups = new Map<string, { incoming: number; outgoing: number }>();
-  const journalCash = new Map<string, { incoming: number; outgoing: number }>();
-  for (const item of movements) {
-    if (!item.journalId) continue;
-    const sums = journalCash.get(item.journalId) ?? { incoming: 0, outgoing: 0 };
-    if (item.type === "in") sums.incoming = checkedSum(sums.incoming, item.amount);
-    else if (item.type === "out") sums.outgoing = checkedSum(sums.outgoing, item.amount);
-    journalCash.set(item.journalId, sums);
-  }
-  const internalJournals = new Set([...journalCash].filter(([, sums]) => sums.incoming > 0 && sums.incoming === sums.outgoing).map(([id]) => id));
+  const internalJournals = internalTransferJournalIds(movements);
   for (const item of movements) {
     if (!Number.isSafeInteger(item.amount) || item.amount < 0 || (item.type !== "in" && item.type !== "out"))
       throw new Error("Mutasi kas tidak valid.");

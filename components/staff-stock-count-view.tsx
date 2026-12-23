@@ -29,6 +29,7 @@ export function StaffStockCountView({ bookDate, today, accounts, initialProducts
   const [message, setMessage] = useState("");
   const requestId = useRef<string | null>(null);
   const search = query.trim();
+  const parsedPhysicalQty = parseQuantity(physicalQty);
   const localProducts = initialProducts.filter((item) => `${item.name} ${item.sku}`.toLocaleLowerCase("id-ID")
     .includes(search.toLocaleLowerCase("id-ID")));
   const visibleProducts = !catalogComplete && search && resultsQuery === search ? products : localProducts;
@@ -60,6 +61,9 @@ export function StaffStockCountView({ bookDate, today, accounts, initialProducts
       || !expenseCode) {
       setError("Isi stok fisik yang berbeda. Jika stok sebelumnya nol, isi nilai tambahan barang."); return;
     }
+    if (qty < selected.qty_milli && !window.confirm(
+      `Stok ${selected.name} akan berkurang ${formatQuantity(selected.qty_milli - qty)} ${selected.unit}. Lanjutkan pembukuan selisih?`
+    )) return;
     requestId.current ??= crypto.randomUUID();
     setBusy(true); setError(""); setMessage("");
     try {
@@ -93,7 +97,7 @@ export function StaffStockCountView({ bookDate, today, accounts, initialProducts
             ? <p className="text-xs text-muted-foreground">Mencari barang…</p>
             : searchError ? <p role="alert" className="text-xs text-[#812e22]">{searchError}</p>
             : visibleProducts.length ? <ul className="max-h-44 overflow-y-auto rounded-lg border border-border">{visibleProducts.map((item) => <li key={item.id}><button type="button"
-              onClick={() => { setSelected(item); setQuery(item.name); setPhysicalQty(formatQuantity(item.qty_milli)); requestId.current = null; }}
+              onClick={() => { setSelected(item); setQuery(item.name); setPhysicalQty(String(item.qty_milli / 1000).replace(".", ",")); requestId.current = null; }}
               className="min-h-10 w-full border-b border-border px-3 text-left text-sm hover:bg-secondary">{item.name} · {item.sku} · {formatQuantity(item.qty_milli)} {item.unit}</button></li>)}</ul>
               : <p className="text-xs text-muted-foreground">Barang tidak ditemukan.</p>}</div>}</div>
       <label className="block text-sm font-medium">Tanggal hitung<input type="date" min={bookDate} max={today} value={date}
@@ -101,6 +105,10 @@ export function StaffStockCountView({ bookDate, today, accounts, initialProducts
       <label className="block text-sm font-medium">Jumlah fisik ({selected?.unit ?? "unit"})<input value={physicalQty}
         onChange={(event) => { setPhysicalQty(event.target.value); requestId.current = null; }}
         inputMode="decimal" required placeholder="0" className={field} /></label>
+      {physicalQty && <p className="text-xs text-muted-foreground">{parsedPhysicalQty === null
+        ? "Jumlah tidak jelas. Gunakan 1500 untuk seribu lima ratus atau 1,5 untuk satu setengah."
+        : `Terbaca: ${formatQuantity(parsedPhysicalQty)} ${selected?.unit ?? "unit"}${selected && parsedPhysicalQty !== selected.qty_milli
+          ? ` · stok ${parsedPhysicalQty < selected.qty_milli ? "berkurang" : "bertambah"} ${formatQuantity(Math.abs(parsedPhysicalQty - selected.qty_milli))} ${selected.unit}` : ""}`}</p>}
       {selected?.qty_milli === 0 && <label className="block text-sm font-medium">Nilai barang yang ditemukan (Rp)<input
         type="number" min="1" step="1" value={newStockValue}
         onChange={(event) => { setNewStockValue(event.target.value); requestId.current = null; }}

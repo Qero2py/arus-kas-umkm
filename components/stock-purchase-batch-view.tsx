@@ -136,6 +136,9 @@ export function StockPurchaseBatchView({ bookDate, today, accounts, recentPurcha
             <button type="button" onClick={() => { setDraftProduct(null); setQuery(""); }} className="min-h-10 text-sm font-semibold text-primary underline">Ubah</button></div>
           <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Jumlah ({draftProduct.unit})<input value={draftQty} onChange={(event) => setDraftQty(event.target.value)} inputMode="decimal" className={field} /></label>
             <label className="text-xs font-medium">Harga beli per unit (Rp)<input type="number" min="1" step="1" value={draftPrice} onChange={(event) => setDraftPrice(event.target.value)} className={field} /></label></div>
+          {draftQty && <p className="text-xs text-muted-foreground">{parseQuantity(draftQty) === null
+            ? "Jumlah tidak jelas. Tulis 1500 untuk seribu lima ratus atau 1,5 untuk satu setengah."
+            : `Terbaca: ${formatQuantity(parseQuantity(draftQty)!)} ${draftProduct.unit}`}</p>}
           <button type="button" onClick={addLine} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Tambah ke pembelian</button>
         </div> : <div className="mt-2" aria-live="polite">{!catalogComplete && (searching || resultsQuery !== search) && !visibleProducts.length
           ? <p className="text-sm text-muted-foreground">Mencari barang…</p>

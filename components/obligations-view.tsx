@@ -71,6 +71,7 @@ export function ObligationsView() {
   async function saveObligation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    const form = event.currentTarget;
     const data = new FormData(event.currentTarget);
     const party = String(data.get("party") ?? "").trim();
     const description = String(data.get("description") ?? "").trim();
@@ -98,6 +99,7 @@ export function ObligationsView() {
     setNotice(`${kind === "utang" ? "Utang" : "Piutang"} ${formatRupiah(amount)} ${editingItem ? "diperbarui" : "ditambahkan"}.`);
     setListError("");
     setFilter("semua");
+    if (!editingItem) form.reset();
     addRef.current?.close();
     setEditingItem(null);
   }

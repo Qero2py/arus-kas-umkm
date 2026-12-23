@@ -118,7 +118,8 @@ export async function loadAccountingCredit(page: number) {
       voided: voidedIds.has(String(row.id)),
       tradeKind: retailIds.has(String(row.id)) ? "sale"
         : purchaseIds.has(String(row.id)) ? "purchase" : null,
-      correctable: !voidedIds.has(String(row.id)) && !linkedIds.has(String(row.id)) &&
+      correctable: !voidedIds.has(String(row.id)) && !linkedIds.has(String(row.id))
+        && !retailIds.has(String(row.id)) &&
         accountRoles.get(String(row.recognition_account_code)) === (row.kind === "sale" ? "revenue" : "expense"),
     }));
     const payments: CreditPayment[] = (paymentsResult.data ?? []).map((row) => ({

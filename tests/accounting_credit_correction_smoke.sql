@@ -16,6 +16,7 @@ declare
   v_today date:=(now() at time zone 'Asia/Jakarta')::date;
   v_month date:=date_trunc('month',now() at time zone 'Asia/Jakarta')::date;
   v_contact uuid;
+  v_service uuid; v_retail uuid:='d0000000-0000-4000-8000-0000000000a2';
   v_amount text; v_paid text; v_outstanding text; v_cash text; v_receivable text; v_revenue text;
 begin
   perform public.post_accounting_journal(v_business,v_month,'opening_balance','initial','Saldo pembuka',
@@ -62,6 +63,24 @@ begin
     raise exception 'Correction below paid amount accepted';
   exception when check_violation then null;
   end;
+  v_service:=public.create_inventory_product(v_business,'service','SVC-CORR','Jasa uji koreksi',
+    'layanan',0,1000,0,null,null,'4200');
+  perform public.post_retail_sale_attributed(v_business,v_retail,jsonb_build_object(
+    'date',v_today,'payment','credit','items',jsonb_build_array(jsonb_build_object(
+      'productId',v_service,'qtyMilli','1000','unitPrice','1000')),
+    'controlAccountCode','1100','contactId',v_contact,'documentNo','INV-CORR-SVC',
+    'dueDate',v_today+7),null);
+  begin
+    perform public.correct_accounting_credit_document(v_business,
+      'c0000000-0000-4000-8000-0000000000a5',v_retail,v_today,
+      'Attempt to change itemized invoice',2000,v_today+7,'Changed service invoice');
+    raise exception 'Itemized cashier invoice correction was accepted';
+  exception when check_violation then null;
+  end;
+  if (select amount from public.accounting_credit_documents where id=v_retail)<>1000
+    or (select sum(amount) from public.retail_sale_lines where sale_id=v_retail)<>1000 then
+    raise exception 'Rejected invoice correction changed its totals';
+  end if;
   perform set_config('request.jwt.claim.sub','a0000000-0000-4000-8000-0000000000af',true);
   begin
     perform public.get_accounting_customer_sales(v_business,v_month,v_today);

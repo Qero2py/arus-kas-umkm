@@ -1,4 +1,5 @@
 import { DEMO_DATE, type CashEntry, type Obligation, type ProjectionPoint } from "@/lib/demo-data";
+import { externalCashMovements } from "./cash-flow";
 
 export type Period = 7 | 30 | "all";
 
@@ -44,7 +45,7 @@ export function entriesForPeriod(entries: CashEntry[], period: Period, asOf = DE
 }
 
 export function getCashSummary(entries: CashEntry[], openingBalance: number, period: Period, asOf = DEMO_DATE) {
-  const selected = entriesForPeriod(entries, period, asOf);
+  const selected = entriesForPeriod(externalCashMovements(entries), period, asOf);
   const incoming = selected.filter((entry) => entry.type === "in").reduce((sum, entry) => sum + entry.amount, 0);
   const outgoing = selected.filter((entry) => entry.type === "out").reduce((sum, entry) => sum + entry.amount, 0);
   return { incoming, outgoing, net: incoming - outgoing, balance: getBalance(entries, openingBalance, asOf), count: selected.length };

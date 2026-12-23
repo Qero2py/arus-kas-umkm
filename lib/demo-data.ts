@@ -7,6 +7,7 @@ export type CashEntry = {
   type: "in" | "out";
   amount: number;
   method: string;
+  journalId?: string;
   linkedObligationId?: string;
 };
 

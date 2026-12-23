@@ -20,7 +20,9 @@ export async function closeAccountingPeriod(month: string) {
   const { error } = await context.supabase.rpc("close_accounting_period", {
     p_business_id: context.business.id, p_month: month,
   });
-  if (error) return { ok: false as const, message: error.code === "23514"
+  if (error) return { ok: false as const, message: error.message.includes("Run depreciation before closing")
+    ? "Jalankan penyusutan aset sampai bulan ini sebelum menutup buku."
+    : error.code === "23514"
     ? "Bulan harus ditutup berurutan mulai dari bulan jurnal pertama. Muat ulang halaman."
     : "Periode belum dapat ditutup. Periksa data jurnal dan coba lagi." };
   refresh();

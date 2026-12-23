@@ -1,6 +1,7 @@
 import { formatDemoDate, getProjection } from "@/lib/demo-calculations";
 import { formatRupiah } from "@/lib/format";
 import { formatQuantity } from "@/lib/inventory";
+import { externalCashMovements } from "@/lib/cash-flow";
 import { prepareGeneralQuestion } from "@/lib/assistant-general-question";
 import { accountPeriod, accountQuestion, type AccountQuestion } from "@/lib/assistant-intent";
 import {
@@ -133,12 +134,14 @@ async function financialAnswer(metric: AccountQuestion, message: string) {
         ? `Pada tanggal transaksi paling baru dalam ${period.label} (${formatDemoDate(newestDate)}), tercatat ${latest.length} transaksi kas. Contoh: ${latest.slice(0, 3).map((item) => `${item.title} (${item.type === "in" ? "masuk" : "keluar"} ${formatRupiah(item.amount)})`).join(", ")}. Buka buku kas untuk seluruh rinciannya.`
         : `Belum ada transaksi kas yang tercatat pada ${period.label}.`, href: "/transactions" };
     }
-    const incoming = entries.filter((item) => item.type === "in").reduce((sum, item) => sum + item.amount, 0);
-    const outgoing = entries.filter((item) => item.type === "out").reduce((sum, item) => sum + item.amount, 0);
+    const external = externalCashMovements(workspace.workspace.ledger.entries)
+      .filter((item) => item.date >= period.start && item.date <= period.end);
+    const incoming = external.filter((item) => item.type === "in").reduce((sum, item) => sum + item.amount, 0);
+    const outgoing = external.filter((item) => item.type === "out").reduce((sum, item) => sum + item.amount, 0);
     if (!Number.isSafeInteger(incoming) || !Number.isSafeInteger(outgoing) || !Number.isSafeInteger(incoming - outgoing))
       return { answer: "Total arus kas melebihi batas angka yang aman untuk ditampilkan.", href: "/accounting/cash-flow" };
-    const answer = metric === "cashIn" ? `Uang masuk pada ${period.label}: ${formatRupiah(incoming)} dari ${entries.filter((item) => item.type === "in").length} transaksi kas.`
-      : metric === "cashOut" ? `Uang keluar pada ${period.label}: ${formatRupiah(outgoing)} dari ${entries.filter((item) => item.type === "out").length} transaksi kas.`
+    const answer = metric === "cashIn" ? `Uang masuk pada ${period.label}: ${formatRupiah(incoming)} dari ${external.filter((item) => item.type === "in").length} transaksi kas.`
+      : metric === "cashOut" ? `Uang keluar pada ${period.label}: ${formatRupiah(outgoing)} dari ${external.filter((item) => item.type === "out").length} transaksi kas.`
         : `Pada ${period.label}, uang masuk ${formatRupiah(incoming)}, uang keluar ${formatRupiah(outgoing)}, sehingga arus kas bersih ${formatRupiah(incoming - outgoing)}. Ini mutasi kas, bukan laba bersih.`;
     return { answer: `${answer} Transaksi yang belum dicatat belum termasuk.`, href: "/accounting/cash-flow" };
   }

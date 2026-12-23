@@ -53,6 +53,7 @@ export function TransactionsView() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    const form = event.currentTarget;
     const data = new FormData(event.currentTarget);
     const date = String(data.get("date") ?? "");
     const title = String(data.get("title") ?? "").trim();
@@ -80,6 +81,7 @@ export function TransactionsView() {
     setFilter("all");
     setQuery("");
     setPeriod("all");
+    if (!editing) form.reset();
     dialogRef.current?.close();
     setEditing(null);
   }

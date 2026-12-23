@@ -21,7 +21,7 @@ type TransactionRow = { id: string; business_id: string; obligation_id: string |
 type ObligationRow = { id: string; business_id: string; kind: "utang" | "piutang"; party: string; description: string; obligation_date: string; due_date: string; amount: number };
 
 type AccountingCashRow = {
-  id: string; date: string; title: string; category: string; type: "in" | "out";
+  id: string; journalId: string; date: string; title: string; category: string; type: "in" | "out";
   amount: string; method: string; nonRoutine: boolean;
 };
 type AccountingObligationRow = {
@@ -78,7 +78,7 @@ export async function loadWorkspace(): Promise<{ status: "ok"; workspace: LiveWo
       };
       if (!Array.isArray(payload.entries) || !Array.isArray(payload.obligations)) throw new Error("Data akuntansi tidak lengkap.");
       const entries: CashEntry[] = payload.entries.map((row) => ({
-        id: row.id, date: row.date, dateLabel: formatDemoDate(row.date), title: row.title,
+        id: row.id, journalId: row.journalId, date: row.date, dateLabel: formatDemoDate(row.date), title: row.title,
         category: row.category.replaceAll("_", " "), type: row.type,
         amount: safeRupiah(row.amount), method: row.method,
         linkedObligationId: row.nonRoutine ? row.id : undefined,
@@ -99,13 +99,30 @@ export async function loadWorkspace(): Promise<{ status: "ok"; workspace: LiveWo
       return { status: "error" };
     }
   }
-  const [transactionResult, obligationResult] = await Promise.all([
-    supabase.from("transactions").select("id, business_id, obligation_id, entry_date, title, category, type, amount, method").eq("business_id", business.id).order("entry_date", { ascending: false }),
-    supabase.from("obligations").select("id, business_id, kind, party, description, obligation_date, due_date, amount").eq("business_id", business.id).order("due_date", { ascending: true }),
-  ]);
-  if (transactionResult.error || obligationResult.error) return { status: "error" };
-  const transactionRows = (transactionResult.data ?? []) as TransactionRow[];
-  const obligationRows = (obligationResult.data ?? []) as ObligationRow[];
+  // PostgREST caps each response (1000 rows in this project). Fetch every page
+  // with a stable second sort key so older cash and settlements stay in totals.
+  const transactionRows: TransactionRow[] = [];
+  const obligationRows: ObligationRow[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const result = await supabase.from("transactions")
+      .select("id, business_id, obligation_id, entry_date, title, category, type, amount, method")
+      .eq("business_id", business.id).order("entry_date", { ascending: false })
+      .order("id").range(offset, offset + 499);
+    if (result.error) return { status: "error" };
+    const batch = (result.data ?? []) as TransactionRow[];
+    transactionRows.push(...batch);
+    if (batch.length < 500) break;
+  }
+  for (let offset = 0; ; offset += 500) {
+    const result = await supabase.from("obligations")
+      .select("id, business_id, kind, party, description, obligation_date, due_date, amount")
+      .eq("business_id", business.id).order("due_date", { ascending: true })
+      .order("id").range(offset, offset + 499);
+    if (result.error) return { status: "error" };
+    const batch = (result.data ?? []) as ObligationRow[];
+    obligationRows.push(...batch);
+    if (batch.length < 500) break;
+  }
   const settled = new Map<string, number>();
   for (const row of transactionRows) {
     if (row.obligation_id) settled.set(row.obligation_id, (settled.get(row.obligation_id) ?? 0) + Number(row.amount));

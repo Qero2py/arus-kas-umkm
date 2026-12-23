@@ -106,6 +106,19 @@ test("future entries stay out of actual cash and the seven-day boundary is inclu
   assert.equal(getProjection(entries, [], 1000, 7).opening, 1250);
 });
 
+test("dashboard cash totals exclude internal transfers but preserve the balance", () => {
+  const entries = [
+    { ...entry("sale", "2026-10-26", "in", 300), category: "cash_sale", journalId: "sale" },
+    { ...entry("transfer-out", "2026-10-27", "out", 200), category: "cash_transfer", journalId: "transfer" },
+    { ...entry("transfer-in", "2026-10-27", "in", 200), category: "cash_transfer", journalId: "transfer" },
+    { ...entry("reversal-out", "2026-10-27", "out", 200), category: "correction_reversal", journalId: "reversal" },
+    { ...entry("reversal-in", "2026-10-27", "in", 200), category: "correction_reversal", journalId: "reversal" },
+  ];
+  assert.deepEqual(getCashSummary(entries, 1000, "all"), {
+    incoming: 300, outgoing: 0, net: 300, balance: 1300, count: 1,
+  });
+});
+
 test("partial receivable affects only the scheduled forecast, using the full 30-day divisor", () => {
   const entries = [entry("start", "2026-10-14", "in", 300), entry("future", "2026-10-28", "in", 500)];
   const receivables = [obligation("r", "piutang", "2026-10-29", 500, 200)];
