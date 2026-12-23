@@ -24,7 +24,7 @@ declare
   v_cash_purchase uuid:='d0000000-0000-4000-8000-0000000000e1';
   v_credit_purchase uuid:='d0000000-0000-4000-8000-0000000000e2';
   v_catalog jsonb; v_result jsonb; v_again jsonb; v_count integer; v_movement uuid;
-  v_qty bigint; v_value bigint;
+  v_qty bigint; v_value bigint; v_manager_purchased boolean:=false;
 begin
   perform public.post_accounting_journal(v_business,v_today,'opening_balance','initial','Saldo pembuka',
     '[{"accountCode":"1010","debit":200000,"credit":0},{"accountCode":"3100","debit":0,"credit":200000}]'::jsonb);
@@ -39,17 +39,19 @@ begin
   if jsonb_array_length(v_catalog->'products')<>2 then raise exception 'Purchase catalog missing products'; end if;
 
   perform set_config('request.jwt.claim.sub',v_manager::text,true);
-  begin
-    perform public.get_purchase_catalog(v_business,'');
-    raise exception 'Manager read purchase costs';
-  exception when insufficient_privilege then null; end;
+  v_catalog:=public.get_purchase_catalog(v_business,'');
+  if jsonb_array_length(v_catalog->'products')<>2 then
+    raise exception 'Manager purchase catalog missing products'; end if;
   begin
     perform public.post_stock_purchase_batch(v_business,'d0000000-0000-4000-8000-0000000000ef',
       jsonb_build_object('date',v_today,'payment','cash','cashAccountCode','1010',
         'items',jsonb_build_array(jsonb_build_object('productId',v_stock_a,
           'qtyMilli','1000','unitPrice','5000'))));
-    raise exception 'Manager purchased stock';
-  exception when insufficient_privilege then null; end;
+    v_manager_purchased:=true;
+    raise exception 'Roll back manager purchase fixture';
+  exception when raise_exception then
+    if not v_manager_purchased then raise; end if;
+  end;
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
 
   v_result:=public.post_stock_purchase_batch(v_business,v_cash_purchase,
